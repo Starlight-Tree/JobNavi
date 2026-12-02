@@ -1,2 +1,0 @@
-# GitHub の言語の統計: .sql を PL/pgSQL ではなく SQL として扱う
-*.sql linguist-language=SQL
