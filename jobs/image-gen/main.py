@@ -142,7 +142,7 @@ def generate(client, prompt, aspect_ratio):
 
 
 def run(env, s3=None, client=None):
-    project_id = env.get("GOOGLE_CLOUD_PROJECT", "imagen-app-2026")
+    project_id = env.get("GOOGLE_CLOUD_PROJECT", "genai-shared-2026")
     location = env.get("GOOGLE_CLOUD_LOCATION", "global")
     task_index = int(env.get("CLOUD_RUN_TASK_INDEX", "0"))
     plan_json = require_env(env, "PLAN_JSON")

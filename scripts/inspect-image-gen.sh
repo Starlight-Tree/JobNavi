@@ -17,7 +17,7 @@
 #   GCLOUD DOCKER      テスト用に差し替える
 set -euo pipefail
 
-PROJECT="${IMAGEN_PROJECT:-imagen-app-2026}"
+PROJECT="${IMAGEN_PROJECT:-genai-shared-2026}"
 REGION="${IMAGEN_JOB_REGION:-asia-northeast1}"
 JOB="${IMAGEN_JOB_NAME:-image-generation-job}"
 EXECUTION="${IMAGEN_EXECUTION:-}"

@@ -3,7 +3,7 @@
 Vertex AI で画像を生成する Cloud Run Job について、**何が・どこに・どの設定でデプロイされ、何が成功したか**の記録。
 このジョブは、docunavi のヒーロー画像のために作った試作で、星庭ジョブのアプリ本体（`backend/` `frontend/`）からは使っていない。星庭ジョブで画像生成を使うときの土台として残してある。
 
-- 最終更新: 2026-11-20（親トークンの Secret の版と実 R2 での確認の報告（3.3）、保存先のバケットを `docunavi-hero` に分離した報告（3.4）、同日のホストの回答（検証の詳細、Secret の版の状態）とユーザーの決定（3.2 手順 4、3.4）を反映。Job の環境変数 `R2_BUCKET` を変更した報告はある。2026-11-20 の報告に、画像生成の実行は含まれない（実行は 3.2 の 2026-11-02 まで。分離後の新バケットでの通し実行は未実施）。2 節で 2026-11-20 の報告に基づくのは、`R2_BUCKET` の値、2 つの Secret の行、出力先、generation の行だけ。ほかの行は 2026-11-02 の報告のままで、generation 13 では読み直していない）
+- 最終更新: 2026-12-19（ジョブを `imagen-app-2026` から `genai-shared-2026` へ移した記録〔3.5〕と、それに合わせた 1 節・2 節・7 節の値）。その前の更新は 2026-11-20（親トークンの Secret の版と実 R2 での確認の報告（3.3）、保存先のバケットを `docunavi-hero` に分離した報告（3.4）、同日のホストの回答（検証の詳細、Secret の版の状態）とユーザーの決定（3.2 手順 4、3.4）を反映。Job の環境変数 `R2_BUCKET` を変更した報告はある。2026-11-20 の報告に、画像生成の実行は含まれない（実行は 3.2 の 2026-11-02 まで。分離後の新バケットでの通し実行は未実施）。2 節で 2026-11-20 の報告に基づくのは、`R2_BUCKET` の値、2 つの Secret の行、出力先、generation の行だけ。ほかの行は 2026-11-02 の報告のままで、generation 13 では読み直していない）
 - 各行の「状態」に、確認の根拠を書く。**確認できていないことは「未確認」と書く**（推測で埋めない）。
 - 秘密情報（キー・トークン・DB の接続文字列）、資料の本文、機密を含むプロンプトは書かない。プロジェクト ID やリソース名は秘密ではないので書く。
 
@@ -20,7 +20,7 @@ Vertex AI で画像を生成する Cloud Run Job について、**何が・ど�
 | 軸 | 値 | 備考 |
 |---|---|---|
 | コードの管理先 | このリポジトリの `jobs/image-gen/` | 成功した実行のイメージの元のコードがここにあるかは**未確認**（2 節・4 節） |
-| ジョブの配置先（プロジェクト） | `imagen-app-2026` | docunavi の本番とは別のプロジェクト。費用の超過が本番の停止に波及しないようにしている |
+| ジョブの配置先（プロジェクト） | `genai-shared-2026`（2026-12-19 から。それまでは `imagen-app-2026`。3.5） | AI の共有のプロジェクト（表示名 Gemini Paid）。docunavi の本番（`docunavi-app`）とは別のプロジェクトのままで、費用の超過が本番の停止に波及しないようにしている |
 | ジョブの配置リージョン | `asia-northeast1` | Cloud Run Job と Artifact Registry の場所 |
 | Vertex AI の location | `global` | モデルを呼ぶ場所。配置リージョンとは別の概念 |
 | デプロイ済みの設定 | 2 節・3 節 | 実際に動いたもの |
@@ -33,19 +33,20 @@ Vertex AI で画像を生成する Cloud Run Job について、**何が・ど�
 | ジョブ名 | `image-generation-job` | 報告 |
 | 正確なモデル ID（2026-10-29 の成功した実行） | `gemini-3.1-flash-lite-image` | 報告。イメージ内の `/app/main.py` での確認は**未** |
 | 呼び出し方式 | **未確認**（`generate_content` か別か） | |
-| イメージ（成功した実行） | `asia-northeast1-docker.pkg.dev/imagen-app-2026/image-repo/imagen-fast-job@sha256:ae0fbf302a87d2c8bbdf2df0524a394cc7302db8282cba7b35e308988f64eeac` | 報告。ダイジェストで固定。**`latest` などのタグは、成功版の識別に使わない** |
+| イメージ（成功した実行） | `asia-northeast1-docker.pkg.dev/imagen-app-2026/image-repo/imagen-fast-job@sha256:ae0fbf302a87d2c8bbdf2df0524a394cc7302db8282cba7b35e308988f64eeac` | 報告。ダイジェストで固定。**`latest` などのタグは、成功版の識別に使わない**。このイメージは `genai-shared-2026` へ写していない（`imagen-app-2026` は 2026-12-19 に削除した。7 節） |
 | 対応するソースコミット | **未確認** | 4 節 |
-| イメージ（現在） | `asia-northeast1-docker.pkg.dev/imagen-app-2026/image-repo/docunavi-hero-job@sha256:db1e9cd35528902a02c155c4db3af719306beace40fe432e96486acbbc20ed51`（成功した実行の `imagen-fast-job` とは別のイメージ名） | 報告（2026-11-02）。成功した実行のイメージと同じかは**未確認** |
-| 実行サービスアカウント（現在） | `hero-image-job@imagen-app-2026.iam.gserviceaccount.com`。役割は `roles/aiplatform.user` だけ（`editor` なし、キーなし） | 報告（2026-11-02）。IAM の生の出力は未受領 |
+| イメージ（現在） | `asia-northeast1-docker.pkg.dev/genai-shared-2026/image-repo/docunavi-hero-job@sha256:db1e9cd35528902a02c155c4db3af719306beace40fe432e96486acbbc20ed51`（成功した実行の `imagen-fast-job` とは別のイメージ名。2026-12-19 に、`imagen-app-2026` の同じダイジェストのイメージを写した。3.5） | 報告（2026-11-02。移した先は 2026-12-19 の `gcloud run jobs describe` と `gcloud artifacts docker images list`）。成功した実行のイメージと同じかは**未確認** |
+| 実行サービスアカウント（現在） | `hero-image-job@genai-shared-2026.iam.gserviceaccount.com`（2026-12-19 に作り直した。元は `hero-image-job@imagen-app-2026`）。プロジェクトの役割は `roles/aiplatform.user` だけ。ほかに、Secret `r2-docunavi-hero-write-temp` の `roles/secretmanager.secretAccessor`（`editor` なし、利用者が管理するキーなし） | 報告（2026-12-19。`gcloud projects get-iam-policy`・`gcloud secrets get-iam-policy`・`gcloud iam service-accounts keys list --managed-by=user`）。生の出力は未受領 |
 | 実行サービスアカウント（成功した実行の時点。復旧用） | 既定の Compute Engine サービスアカウント。`roles/aiplatform.user` と `roles/editor` を持つ（権限は変えていない） | 報告 |
 | タスク数・再試行（成功した実行） | `taskCount: 2`、`maxRetries: 1` | 報告 |
-| タスク数・再試行（現在） | `taskCount: 5`、`maxRetries: 0`、並列数は未設定（既定） | 報告（2026-11-02）。変更の日時と操作は未確認 |
-| 環境変数・Secret（現在） | 名前: `GOOGLE_CLOUD_PROJECT`、`GOOGLE_CLOUD_LOCATION`、`R2_BUCKET`、`R2_ACCOUNT_ID`、`R2_TEMP_CREDENTIALS`。うち `R2_TEMP_CREDENTIALS` は Secret `r2-docunavi-hero-write-temp`（版 `latest`）への参照。`PLAN_JSON` と `PLAN_SHA256` はジョブの定義に無く、実行時に `--update-env-vars` で渡す。`R2_BUCKET` の値は `docunavi-hero`（2026-11-20 に `hoshiniwa-images` から変更。3.4） | 報告（秘密の値は出していない。`R2_BUCKET` の値だけ 2026-11-20 の報告で、名前の一覧と Secret 参照は 2026-11-02 の報告のまま。3.4） |
+| タスク数・再試行（現在） | `taskCount: 5`、`maxRetries: 0`、並列数は未設定（既定） | 報告（2026-11-02。2026-12-19 に、移した先のジョブでも同じ値〔タイムアウトは 300 秒〕を `describe` で見た）。変更の日時と操作は未確認 |
+| 環境変数・Secret（現在） | 名前: `GOOGLE_CLOUD_PROJECT`、`GOOGLE_CLOUD_LOCATION`、`R2_BUCKET`、`R2_ACCOUNT_ID`、`R2_TEMP_CREDENTIALS`。うち `R2_TEMP_CREDENTIALS` は Secret `r2-docunavi-hero-write-temp`（版 `latest`）への参照。`PLAN_JSON` と `PLAN_SHA256` はジョブの定義に無く、実行時に `--update-env-vars` で渡す。`R2_BUCKET` の値は `docunavi-hero`（2026-11-20 に `hoshiniwa-images` から変更。3.4）。2026-12-19 に移した先のジョブ（generation 1）も、名前の一覧と Secret の参照は同じで、`GOOGLE_CLOUD_PROJECT` は `genai-shared-2026`、`GOOGLE_CLOUD_LOCATION` は `global`、`R2_BUCKET` は `docunavi-hero`（3.5） | 報告（秘密の値は出していない。`R2_BUCKET` の値だけ 2026-11-20 の報告で、名前の一覧と Secret 参照は 2026-11-02 の報告のまま。3.4。移した先は 2026-12-19 の `describe`） |
+| Secret Manager（移した先。`genai-shared-2026`） | 2026-12-19 に 3 つを作り直し、元の有効な版を写した。`r2-docunavi-hero-parent` は版 1（元の版 6）だけ enabled。`r2-docunavi-hero-read-temp` は版 1（元の版 2）だけ enabled。`r2-docunavi-hero-write-temp` は、版 1（元の版 4。期限切れ）が destroyed、版 2（3.5 の実行の前に足した TTL 20 分の一時キー）が enabled で `latest`。Secret の IAM は、write-temp の `secretAccessor` が `hero-image-job@genai-shared-2026` だけで、parent・read-temp は空。上の 2 行は、元の `imagen-app-2026` の記録 | 報告（2026-12-19。`gcloud secrets versions list`・`gcloud secrets get-iam-policy`）。生の出力は未受領 |
 | Secret Manager（親トークン用） | Secret `r2-docunavi-hero-parent`。報告（2026-11-20 のホストの回答）では、版 1〜5 は disabled、版 6 だけが enabled。版 1〜4 をいつ・誰が無効化したか、中身が何かは未確認。2026-11-02 の記録は「版なし」だったが、報告では版 5 が 2026-11-01 16:27 UTC に作られており、食い違う（理由は未確認）。誰にも `secretAccessor` を付けない方針で、Secret 自体への IAM 付与は無かった（報告）。版 6 は、docunavi 専用の新しいトークン `docunavi-hero-parent` の鍵として入れた（手順と access_key_id の違いが根拠。Cloudflare 側のトークン ID の文字列の突き合わせは未。範囲の変更に鍵の動作が追従したことから、ホストは版 6 をこのトークンの鍵と見る。3.4）。このトークンの範囲は、2026-11-20 に `hoshiniwa-images` から `docunavi-hero` に変更した（鍵の値は変わらず、版 6 のまま。3.4）。版 5 の持ち主は**推定**（`hoshiniwa-images-rw`。未確認）。トークン `hoshiniwa-images-rw` は失効しないと、ユーザーが決めた（3.4） | 報告（2026-11-20。3.3・3.4）。生の出力は未受領 |
 | Secret Manager（書き込み用の一時キー） | Secret `r2-docunavi-hero-write-temp`。報告（2026-11-20）では、版 3（当時の `latest`）は DESTROYED。版 4（2026-11-20 01:49 UTC に追加。バケット `docunavi-hero`・prefix `docunavi-hero/`・write・TTL 900 秒。版 6 の親から署名）を足した（足した理由は報告に無い）。版 1・2（2026-11-01 作成、期限切れ、`latest` ではない）は、ユーザーの承認のもと、ホストが 2026-11-20 に破棄した（破棄済み。報告）。いま enabled なのは版 4 だけ（報告）。版 4 は破棄していない（版 4 は TTL 900 秒の 15 分で期限切れ。3.2 手順 1 の `--ttl 1200` なら 20 分）。版 1・2 が enabled のままだった理由は、ホストの記録に無い。3.2 の手順 4 は、2026-11-20 の決定で「今回足した版を残し、その前の版を破棄する」に変えた（3.4） | 報告（2026-11-20。3.4）。生の出力は未受領 |
 | 出力先・回収 | **Cloudflare R2**（バケット `docunavi-hero`、prefix `docunavi-hero/<資料 ID>/<plan ハッシュ先頭 16 文字>.png`。2026-11-20 に、星庭ジョブのバケット `hoshiniwa-images` から分離した（3.4）。名前は `.png` だが中身は JPEG の場合がある）。書き込みは `If-None-Match: *` で、既存は上書きしない。回収は、読み取り専用の一時キーで取り出す（3.2）。**3.1 の動作確認の実行の時点では、コンテナ内のファイルだけで、画像は失われた** | 3.2 の実行で、旧バケット `hoshiniwa-images` への保存と回収を確認。分離後（`docunavi-hero`）は、ジョブでの保存と回収は未実施（3.4）。生のログは未受領 |
-| ジョブの現在の最新の版（generation） | 13（2026-11-20 の報告。`R2_BUCKET` の変更で 12 → 13 になった直後の値。同じ日のホストの `describe` の確認（版 1・2 の破棄の前）でも 13。破棄の後も 13 のままと報告された（確認の方法・時刻は未記録）。その後の変更の有無と、generation 13 のイメージのダイジェストは未確認） | 報告（3.4） |
-| 成功したイメージが Artifact Registry に残っているか | **未確認** | 掃除のルールで消えていないか（5 節の手順 5） |
+| ジョブの現在の最新の版（generation） | 移した先（`genai-shared-2026`）は 1（2026-12-19 の `describe`。作り直したため 1 から）。以下は元の `imagen-app-2026` の記録: 13（2026-11-20 の報告。`R2_BUCKET` の変更で 12 → 13 になった直後の値。同じ日のホストの `describe` の確認（版 1・2 の破棄の前）でも 13。破棄の後も 13 のままと報告された（確認の方法・時刻は未記録）。その後の変更の有無と、generation 13 のイメージのダイジェストは未確認） | 報告（3.4） |
+| 成功したイメージが Artifact Registry に残っているか | **未確認**。`imagen-app-2026` の Artifact Registry にあったが、2026-12-19 にプロジェクトごと削除した（`genai-shared-2026` へ写したのは `docunavi-hero-job` だけ）。2027-01-18 ごろまでにプロジェクトを戻せば、残っている可能性がある（7 節） | 掃除のルールで消えていないか（5 節の手順 5）。2026-12-19 からは、プロジェクトを戻さないと確かめられない |
 
 ### 2.1 モデルの 3 区分（混ぜない）
 
@@ -188,6 +189,23 @@ Ready=True は、`latest`（版 4）が破棄されていないことの表示�
 
 **6 節の完了条件の現状（完了とは判断しない）:** 条件 1: 2 節の該当行（出力先・環境変数・Secret・generation）を更新した。条件 2: 未了（generation 13 のダイジェストとソースコミットは未確認）。条件 3: 実行 ID は無い（この変更の後は実行していない）。条件 4: 上の表。条件 5: 上の未確認。条件 6: 7 節に案を追記した（実行していない）。条件 7: 未了（生の出力は未受領。`docs/image-gen-evidence/` には README.md だけがある）。
 
+### 3.5 プロジェクトの移し替え（2026-12-19）
+
+GCP のプロジェクトの組み替え（請求先の紐づけの上限 5 に空きを作るため）で、ジョブを `imagen-app-2026` から AI の共有のプロジェクト `genai-shared-2026` へ移した。ジョブのコードとイメージは変えていない（同じダイジェストを写した）。この節は、すべて「報告」（2026-12-19 に作業した担当 AI が `gcloud` で読んだ。生の出力は未受領）。値・鍵は書かない。
+
+| 段階 | 結果 |
+|---|---|
+| デプロイした | `genai-shared-2026`（`asia-northeast1`）に、ジョブ `image-generation-job` を作り直した（generation 1。作成 2026-12-18 20:47 UTC）。イメージは 2 節の「現在」と同じダイジェスト（`imagen-app-2026` から写した）。`taskCount`・`maxRetries`・環境変数の名前・Secret の参照は元と同じで、`GOOGLE_CLOUD_PROJECT` の値だけ `genai-shared-2026`。実行のアカウント `hero-image-job` と Secret 3 つも、このプロジェクトに作り直した（2 節） |
+| 実行した | 実行 `image-generation-job-mwnx4`（作成 2026-12-18 20:52 UTC。成功 1・失敗 0）。`--tasks=1` で 1 枚だけ（資料 ID 0、16:9、plan の SHA-256 先頭 `fa95d1e4301c5a6f`）。実行の前に、write-temp に新しい版（TTL 20 分）を足した |
+| 画像生成に成功した | ログに、生成の行と `Saved 213737 bytes to docunavi-hero/0/fa95d1e4301c5a6f.png` |
+| 画像を保存・回収できた | 保存は、上のログの行だけ。回収（読み取りの一時キーでの取り出し）と、目での確認はしていない |
+| 画面に表示できた | 未 |
+
+- 生成の呼び出しは 1 回（`--tasks=1`、`maxRetries: 0`）。費用の実額は未確認。
+- 元の `imagen-app-2026` は、2026-12-19 に請求先の紐づけを外し、同じ日に削除した（削除の受付。2027-01-18 ごろまでは `gcloud projects undelete imagen-app-2026` で戻せる）。そこにあった関数 `budget-guard-disarm`（docunavi の予算の見張りを解除する試作。Secret に有効な版が無く、30 日呼ばれていなかった）は移さず、プロジェクトと一緒に消した。
+- このリポジトリの既定値（`jobs/image-gen/main.py` の `GOOGLE_CLOUD_PROJECT` の既定、`scripts/inspect-image-gen.sh` の `IMAGEN_PROJECT` の既定）も、同じ日に `genai-shared-2026` に直した。コードに既定のプロジェクト ID を書くこと自体は、保留のまま（ルートの `CLAUDE.md` の「保留中」）。
+- 6 節の完了条件の現状（完了とは判断しない）: 条件 1: 2 節を更新した。条件 2: ダイジェストは上のとおり、ソースコミットは未確認（4 節のまま）。条件 3: `image-generation-job-mwnx4`。条件 4: 上の表。条件 5: 回収・目での確認・画面表示・費用の実額。条件 6: 7 節を直した。条件 7: 未了（`docs/image-gen-evidence/` には置いていない）。
+
 ## 4. ソースとデプロイの関係（混ぜない）
 
 | コミット | 日時 | 内容 | デプロイ |
@@ -242,16 +260,18 @@ IMAGEN_EXECUTION=image-generation-job-fjtcv scripts/inspect-image-gen.sh   # 実
 
 成功した実行のイメージ（2 節のダイジェスト）へ戻す。**書き込みなので、権限を持つ人が実行する。**
 
+2026-12-19 から、そのイメージがあった `imagen-app-2026` は削除済み（3.5）。戻すには、2027-01-18 ごろまでに `gcloud projects undelete imagen-app-2026` でプロジェクトを戻し、請求先を紐づけ直してから、イメージを `genai-shared-2026` の `image-repo` へ写す。そのあと次を流す（案。実行していない）。移し替え（3.5）そのものを戻して `imagen-app-2026` で動かすときも、同じ `undelete` と請求先の紐づけが要る。
+
 ```bash
-gcloud run jobs update image-generation-job --region=asia-northeast1 --project=imagen-app-2026 \
-  --image=asia-northeast1-docker.pkg.dev/imagen-app-2026/image-repo/imagen-fast-job@sha256:ae0fbf302a87d2c8bbdf2df0524a394cc7302db8282cba7b35e308988f64eeac
+gcloud run jobs update image-generation-job --region=asia-northeast1 --project=genai-shared-2026 \
+  --image=asia-northeast1-docker.pkg.dev/genai-shared-2026/image-repo/imagen-fast-job@sha256:ae0fbf302a87d2c8bbdf2df0524a394cc7302db8282cba7b35e308988f64eeac
 ```
 
 - 前提: そのダイジェストが Artifact Registry に残っていること（2 節の最後の行は**未確認**）。
 - 保存先のバケットの変更（2026-11-20。`R2_BUCKET` を `docunavi-hero` に変更）を戻す場合は、`R2_BUCKET` を戻し、親トークン `docunavi-hero-parent` の範囲に `hoshiniwa-images` を足す必要がある（どちらも書き込み。権限を持つ人が行う）。**戻すと、docunavi との共用が復活し、親トークンの範囲が広がる**（access-separation.md の方針 1・5 の例外が復活する）。実行の前に、ユーザーの承認を得る。旧バケットの `docunavi-hero/` にあった 8 件は削除済みで、復元の手段は未確認（写し: `docunavi-documents` の `hero/`）。
   （案。実行していない。）
   ```bash
-  gcloud run jobs update image-generation-job --region=asia-northeast1 --project=imagen-app-2026 --update-env-vars=R2_BUCKET=hoshiniwa-images
+  gcloud run jobs update image-generation-job --region=asia-northeast1 --project=genai-shared-2026 --update-env-vars=R2_BUCKET=hoshiniwa-images
   ```
 - 実行時の環境変数・サービスアカウント・タスク数は、上のイメージの復旧コマンドでは戻らない。2 節が埋まっていないうちは、戻した結果が成功した実行と同じになる保証は無い。
 
