@@ -252,35 +252,41 @@ type demoImage struct {
 	Hero           bool   `json:"hero"`
 }
 
+// seedSourceError は、元のファイルを使えない理由。固定の文と、マニフェストのファイル名だけ（パス・URL は入れない）。
+type seedSourceError struct{ msg string }
+
+func (e *seedSourceError) Error() string { return e.msg }
+
 func readSeedSource(entry demoImage, dir, url string) ([]byte, error) {
 	var data []byte
 	if dir != "" {
 		var err error
 		if data, err = os.ReadFile(filepath.Join(dir, entry.File)); err != nil {
-			return nil, err
+			return nil, &seedSourceError{entry.File + " を読めません"}
 		}
 	} else {
 		if !strings.HasPrefix(url, "https://") {
-			return nil, errors.New("--source-url は https:// で始めてください")
+			return nil, &seedSourceError{"--source-url は https:// で始めてください"}
 		}
 		client := &http.Client{Timeout: 30 * time.Second}
+		unavailable := &seedSourceError{entry.File + " を取得できません"}
 		resp, err := client.Get(strings.TrimRight(url, "/") + "/" + entry.File)
 		if err != nil {
-			return nil, err
+			return nil, unavailable
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("%s を取得できません", entry.File)
+			return nil, unavailable
 		}
 		if data, err = io.ReadAll(io.LimitReader(resp.Body, seedSourceMaxBytes+1)); err != nil {
-			return nil, err
+			return nil, unavailable
 		}
 	}
 	if len(data) > seedSourceMaxBytes {
-		return nil, fmt.Errorf("%s が大きすぎます", entry.File)
+		return nil, &seedSourceError{entry.File + " が大きすぎます"}
 	}
 	if sha256Hex(data) != entry.Sha256 {
-		return nil, fmt.Errorf("%s の sha256 がマニフェストと一致しません。別の画像かもしれないので、使いません", entry.File)
+		return nil, &seedSourceError{entry.File + " の sha256 がマニフェストと一致しません。別の画像かもしれないので、使いません"}
 	}
 	return data, nil
 }
@@ -404,7 +410,15 @@ func seedImagesMain(args []string, e env) int {
 	defer closeFn()
 	stats, err := s.seedImages(context.Background(), dir, url, func(msg string) { fmt.Println(msg) })
 	if err != nil {
-		fmt.Println(err)
+		var source *seedSourceError
+		var rejected *imageRejected
+		var conflict *imageConflict
+		var store *storageError
+		if errors.As(err, &source) || errors.As(err, &rejected) || errors.As(err, &conflict) || errors.As(err, &store) {
+			fmt.Println(err) // 固定の文だけのエラー
+		} else {
+			fmt.Printf("失敗しました（%T）。DB への接続か SQL の実行でエラーです\n", err)
+		}
 		return 1
 	}
 	fmt.Printf("画像: registered=%d、linked=%d、kept=%d、no_recruit=%d\n", stats["registered"], stats["linked"], stats["kept"], stats["no_recruit"])

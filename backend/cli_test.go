@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -477,5 +478,46 @@ func TestSeedImagesAfterGardenUpload(t *testing.T) {
 	}
 	if p := app.queryInt("SELECT position FROM recruit_images WHERE recruit_id = $1 AND image_id <> 'aaaaaaaa-0000-0000-0000-000000000001'", rid); p != 1 {
 		t.Errorf("ダミーの画像は、園の画像の後ろのはず: %d", p)
+	}
+}
+
+// 失敗の表示は固定の文だけ。例外の文字列（DB の利用者名・接続先、ファイルのパス、URL）を出さない。
+func TestSeedImagesFailuresAreFixedMessages(t *testing.T) {
+	app := newApp(t)
+	run := func(dbURL string, args ...string) string {
+		e := testEnvMap(map[string]string{"DATABASE_URL": dbURL, "DEMO_DATA": "allow", "STORAGE_BACKEND": "local", "STORAGE_LOCAL_DIR": app.media, "IMAGE_PUBLIC_BASE_URL": "/media"})
+		var code int
+		out := captureStdout(t, func() { code = seedImagesMain(args, e) })
+		if code != 1 {
+			t.Errorf("%v: 終了コード %d", args, code)
+		}
+		return out
+	}
+	if out := run("postgresql://secret-user@127.0.0.1:1/secret-db", "--source-dir", mediaSource); strings.Contains(out, "secret") || strings.Contains(out, "127.0.0.1") || !strings.Contains(out, "失敗しました（") {
+		t.Errorf("DB に届かない: %s", out)
+	}
+	app.exec("DELETE FROM recruit_images")
+	app.exec("DELETE FROM images")
+	if out := run(app.url, "--source-dir", "/secret-dir"); strings.Contains(out, "secret-dir") || !strings.Contains(out, "を読めません") {
+		t.Errorf("元のファイルが無い: %s", out)
+	}
+	if out := run(app.url, "--source-url", "https://127.0.0.1:1/secret-path"); strings.Contains(out, "secret-path") || !strings.Contains(out, "を取得できません") {
+		t.Errorf("元の URL に届かない: %s", out)
+	}
+	if out := run(app.url, "--source-url", "http://x"); !strings.Contains(out, "--source-url は https:// で始めてください") {
+		t.Errorf("使い方の誤りは、そのまま見せる: %s", out)
+	}
+	other := t.TempDir() // 名前は同じで、中身が違うファイル
+	var manifest struct{ Images []demoImage }
+	if err := json.Unmarshal(demoImagesJSON, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range manifest.Images {
+		if err := os.WriteFile(filepath.Join(other, m.File), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out := run(app.url, "--source-dir", other); !strings.Contains(out, "sha256 がマニフェストと一致しません") {
+		t.Errorf("違う画像の理由は、そのまま見せる: %s", out)
 	}
 }
