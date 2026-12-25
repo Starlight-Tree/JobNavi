@@ -153,19 +153,34 @@ type jwtKit struct {
 	server *httptest.Server
 }
 
+// 署名の鍵は、作るのに時間がかかるので 1 回だけ作り、すべてのテストで使い回す（読むだけ）。
+var (
+	jwtKeysOnce sync.Once
+	jwtKeysErr  error
+	jwtKeys     struct {
+		ec, other *ecdsa.PrivateKey
+		rsa       *rsa.PrivateKey
+	}
+)
+
+func generateJWTKeys() (err error) {
+	if jwtKeys.ec, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
+		return err
+	}
+	if jwtKeys.other, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
+		return err
+	}
+	jwtKeys.rsa, err = rsa.GenerateKey(rand.Reader, 2048)
+	return err
+}
+
 func newJWTKit(t *testing.T) *jwtKit {
 	t.Helper()
-	k := &jwtKit{}
-	var err error
-	if k.ec, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
-		t.Fatal(err)
+	jwtKeysOnce.Do(func() { jwtKeysErr = generateJWTKeys() })
+	if jwtKeysErr != nil {
+		t.Fatal(jwtKeysErr)
 	}
-	if k.other, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
-		t.Fatal(err)
-	}
-	if k.rsa, err = rsa.GenerateKey(rand.Reader, 2048); err != nil {
-		t.Fatal(err)
-	}
+	k := &jwtKit{ec: jwtKeys.ec, rsa: jwtKeys.rsa, other: jwtKeys.other}
 	pad := func(b []byte, n int) []byte { return append(make([]byte, n-len(b)), b...) }
 	b64 := base64.RawURLEncoding.EncodeToString
 	doc := map[string]any{"keys": []any{
