@@ -9,8 +9,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -217,8 +215,7 @@ func (s *s3Storage) do(ctx context.Context, method, key string, query map[string
 	canonicalQuery := canonicalQueryOf(query)
 	payloadHash := emptyPayloadHash
 	if body != nil {
-		sum := sha256.Sum256(body)
-		payloadHash = hex.EncodeToString(sum[:])
+		payloadHash = sha256Hex(body)
 	}
 	var resp *http.Response
 	for attempt := 1; ; attempt++ {

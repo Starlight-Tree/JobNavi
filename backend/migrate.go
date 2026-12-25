@@ -110,67 +110,44 @@ func noneIfNil(s *string) string {
 // fingerprint は public スキーマの形（表・列・制約・索引・ビュー名・マスタの件数）を、並べ替え済みの文字列の一覧にする。schema_migrations は含めない。
 func fingerprint(ctx context.Context, conn *pgx.Conn) ([]string, error) {
 	var lines []string
-	rows, err := conn.Query(ctx, "SELECT table_name, column_name, data_type, is_nullable, column_default, is_identity FROM information_schema.columns "+
-		"WHERE table_schema = 'public' AND table_name <> 'schema_migrations'")
-	if err != nil {
-		return nil, err
+	collect := func(sql string, line pgx.RowToFunc[string]) error {
+		rows, err := conn.Query(ctx, sql)
+		if err != nil {
+			return err
+		}
+		found, err := pgx.CollectRows(rows, line)
+		lines = append(lines, found...)
+		return err
 	}
-	for rows.Next() {
+	// named は、文字列 3 列の行を「種類 a b c」にする
+	named := func(kind string) pgx.RowToFunc[string] {
+		return func(r pgx.CollectableRow) (string, error) {
+			var a, b, c string
+			err := r.Scan(&a, &b, &c)
+			return fmt.Sprintf("%s %s %s %s", kind, a, b, c), err
+		}
+	}
+	if err := collect("SELECT table_name, column_name, data_type, is_nullable, column_default, is_identity FROM information_schema.columns "+
+		"WHERE table_schema = 'public' AND table_name <> 'schema_migrations'", func(r pgx.CollectableRow) (string, error) {
 		var t, c, dt, nullable, identity string
 		var def *string
-		if err := rows.Scan(&t, &c, &dt, &nullable, &def, &identity); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		lines = append(lines, fmt.Sprintf("column %s.%s %s null=%s default=%s identity=%s", t, c, dt, nullable, noneIfNil(def), identity))
-	}
-	if err := rows.Err(); err != nil {
+		err := r.Scan(&t, &c, &dt, &nullable, &def, &identity)
+		return fmt.Sprintf("column %s.%s %s null=%s default=%s identity=%s", t, c, dt, nullable, noneIfNil(def), identity), err
+	}); err != nil {
 		return nil, err
 	}
-	rows, err = conn.Query(ctx, "SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid) FROM pg_constraint "+
-		"WHERE connamespace = 'public'::regnamespace AND conrelid::regclass::text <> 'schema_migrations'")
-	if err != nil {
+	if err := collect("SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid) FROM pg_constraint "+
+		"WHERE connamespace = 'public'::regnamespace AND conrelid::regclass::text <> 'schema_migrations'", named("constraint")); err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var a, b, c string
-		if err := rows.Scan(&a, &b, &c); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		lines = append(lines, fmt.Sprintf("constraint %s %s %s", a, b, c))
-	}
-	if err := rows.Err(); err != nil {
+	if err := collect("SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'schema_migrations'", named("index")); err != nil {
 		return nil, err
 	}
-	rows, err = conn.Query(ctx, "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'schema_migrations'")
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var a, b, c string
-		if err := rows.Scan(&a, &b, &c); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		lines = append(lines, fmt.Sprintf("index %s %s %s", a, b, c))
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	rows, err = conn.Query(ctx, "SELECT viewname FROM pg_views WHERE schemaname = 'public'")
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
+	if err := collect("SELECT viewname FROM pg_views WHERE schemaname = 'public'", func(r pgx.CollectableRow) (string, error) {
 		var v string
-		if err := rows.Scan(&v); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		lines = append(lines, "view "+v)
-	}
-	if err := rows.Err(); err != nil {
+		err := r.Scan(&v)
+		return "view " + v, err
+	}); err != nil {
 		return nil, err
 	}
 	for _, table := range masterTables {
@@ -405,14 +382,6 @@ func migrateMain(args []string, e env) int {
 		return 1
 	}
 	ctx := context.Background()
-	has := func(flag string) bool {
-		for _, a := range args {
-			if a == flag {
-				return true
-			}
-		}
-		return false
-	}
 	report := func(err error) int {
 		var me *migrationError
 		if errors.As(err, &me) {
@@ -423,7 +392,7 @@ func migrateMain(args []string, e env) int {
 		}
 		return 1
 	}
-	if has("--write-baseline-fingerprint") { // 保守用: db/schema.sql と db/seed_codes.sql だけを流した作りたての DB から、照合用の形を書き出す
+	if hasFlag(args, "--write-baseline-fingerprint") { // 保守用: db/schema.sql と db/seed_codes.sql だけを流した作りたての DB から、照合用の形を書き出す
 		conn, err := pgx.Connect(ctx, url)
 		if err != nil {
 			return report(err)
@@ -441,7 +410,7 @@ func migrateMain(args []string, e env) int {
 		fmt.Printf("書き出しました: %s\n", path)
 		return 0
 	}
-	if has("--status") {
+	if hasFlag(args, "--status") {
 		conn, err := pgx.Connect(ctx, url)
 		if err != nil {
 			return report(err)
@@ -462,7 +431,7 @@ func migrateMain(args []string, e env) int {
 		}
 		return 0
 	}
-	code, err := applyMigrations(ctx, url, has("--dry-run"), os.Stdout)
+	code, err := applyMigrations(ctx, url, hasFlag(args, "--dry-run"), os.Stdout)
 	if err != nil {
 		return report(err)
 	}

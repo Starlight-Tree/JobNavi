@@ -11,8 +11,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -58,12 +56,11 @@ func (s *server) completeUpload(ctx context.Context, imageID string) (string, er
 	ok := false
 	if exists, err := s.store.Exists(ctx, key); err == nil && exists {
 		if data, err := s.store.Get(ctx, key); err == nil {
-			h := sha256.Sum256(data)
-			ok = hex.EncodeToString(h[:]) == sum
+			ok = sha256Hex(data) == sum
 		}
 	}
 	if ok {
-		if _, err := s.db.Exec(ctx, "UPDATE images SET status = 'approved', approved_at = now(), status_changed_at = now() WHERE id = $1::uuid AND status = 'uploading'", imageID); err != nil {
+		if err := s.approveUpload(ctx, imageID); err != nil {
 			return "", err
 		}
 		return "approved", nil
@@ -298,7 +295,7 @@ func imagesMain(args []string, e env) int {
 		if err != nil {
 			return fail(err)
 		}
-		if _, err := s.db.Exec(ctx, "INSERT INTO recruit_images (recruit_id, image_id, position) SELECT $1::int, $2::uuid, COALESCE(MAX(position) + 1, 0) FROM recruit_images WHERE recruit_id = $1::int", recruitID, imageID); err != nil {
+		if err := linkRecruitImage(ctx, s.db, recruitID, imageID); err != nil {
 			return fail(err)
 		}
 		if hasFlag(rest, "--hero") {

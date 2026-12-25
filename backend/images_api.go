@@ -61,8 +61,10 @@ type recruitRef struct {
 	IsDisplayed bool
 }
 
-// scanImageBody は、i.id::text, i.storage_key, i.alt, i.width, i.height, i.mime_type, i.origin, i.status, position の順に読み、
-// extra（is_hero・role）を後ろに続ける。
+// imageBodyCols は、scanImageBody が読む images の列（別名 i）。この後ろに position と、is_hero か role を続ける。
+const imageBodyCols = "i.id::text, i.storage_key, i.alt, i.width, i.height, i.mime_type, i.origin, i.status"
+
+// scanImageBody は、imageBodyCols, position の順に読み、extra（is_hero・role）を後ろに続ける。
 func (s *server) scanImageBody(row pgx.Row, withHero, withRole bool) (imageBody, error) {
 	var (
 		b   imageBody
@@ -89,11 +91,9 @@ func (s *server) scanImageBody(row pgx.Row, withHero, withRole bool) (imageBody,
 }
 
 // recruitImagesForGarden は、園が見る、求人の画像（取り下げられたものを含む。削除済みは除く）。
-func (s *server) recruitImagesForGarden(ctx context.Context, q interface {
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-}, recruitID int32) ([]imageBody, error) {
+func (s *server) recruitImagesForGarden(ctx context.Context, q querier, recruitID int32) ([]imageBody, error) {
 	rows, err := q.Query(ctx,
-		"SELECT i.id::text, i.storage_key, i.alt, i.width, i.height, i.mime_type, i.origin, i.status, ri.position, ri.is_hero FROM recruit_images ri "+
+		"SELECT "+imageBodyCols+", ri.position, ri.is_hero FROM recruit_images ri "+
 			"JOIN images i ON i.id = ri.image_id WHERE ri.recruit_id = $1 AND i.status <> 'deleted' ORDER BY ri.position", recruitID)
 	if err != nil {
 		return nil, err
@@ -110,12 +110,8 @@ func (s *server) recruitImagesForGarden(ctx context.Context, q interface {
 	return out, rows.Err()
 }
 
-type rowQuerier interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}
-
 // ownRecruit は、自分の求人。他の園の求人・無い求人は 404。lock のときは行をロックする（同じ求人への同時の操作を直列にする）。
-func (s *server) ownRecruit(ctx context.Context, q rowQuerier, recruitID, gardenID int32, lock bool) (recruitRef, *httpError) {
+func (s *server) ownRecruit(ctx context.Context, q queryRower, recruitID, gardenID int32, lock bool) (recruitRef, *httpError) {
 	var r recruitRef
 	sql := "SELECT id, category, is_displayed FROM recruits WHERE id = $1 AND garden_account_id = $2"
 	if lock {
@@ -131,9 +127,7 @@ func (s *server) ownRecruit(ctx context.Context, q rowQuerier, recruitID, garden
 	return r, nil
 }
 
-func (s *server) gardenImagesResponse(ctx context.Context, q interface {
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-}, rec recruitRef) (gardenRecruitImages, error) {
+func (s *server) gardenImagesResponse(ctx context.Context, q querier, rec recruitRef) (gardenRecruitImages, error) {
 	images, err := s.recruitImagesForGarden(ctx, q, rec.ID)
 	return gardenRecruitImages{RecruitID: rec.ID, Category: rec.Category, IsDisplayed: rec.IsDisplayed, MaxImages: maxImagesPerRecruit, Images: images}, err
 }
@@ -318,8 +312,7 @@ func (s *server) uploadRecruitImage(w http.ResponseWriter, r *http.Request) *htt
 		s.deleteObject(ctx, key)
 		return tooManyImages()
 	}
-	if _, err := tx.Exec(ctx,
-		"INSERT INTO recruit_images (recruit_id, image_id, position) SELECT $1::int, $2::uuid, COALESCE(MAX(position) + 1, 0) FROM recruit_images WHERE recruit_id = $1::int", id, imageID); err != nil {
+	if err := linkRecruitImage(ctx, tx, id, imageID); err != nil {
 		return s.dbFailure(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -492,7 +485,7 @@ func (s *server) setHeroImage(w http.ResponseWriter, r *http.Request) *httpError
 	if _, err := tx.Exec(ctx, "UPDATE recruit_images SET is_hero = false WHERE recruit_id = $1 AND is_hero", id); err != nil {
 		return s.dbFailure(err)
 	}
-	if _, err := tx.Exec(ctx, "UPDATE recruit_images SET is_hero = true WHERE recruit_id = $1 AND image_id = $2::uuid", id, imageID); err != nil {
+	if err := markHeroImage(ctx, tx, id, imageID); err != nil {
 		return s.dbFailure(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -573,7 +566,7 @@ func (s *server) listProfileImages(w http.ResponseWriter, r *http.Request) *http
 		return e
 	}
 	rows, err := s.db.Query(ctx,
-		"SELECT i.id::text, i.storage_key, i.alt, i.width, i.height, i.mime_type, i.origin, i.status, gi.position, gi.role FROM garden_images gi "+
+		"SELECT "+imageBodyCols+", gi.position, gi.role FROM garden_images gi "+
 			"JOIN images i ON i.id = gi.image_id WHERE gi.garden_account_id = $1 AND i.status <> 'deleted' ORDER BY gi.role, gi.position", g.ID)
 	if err != nil {
 		return s.dbFailure(err)
@@ -644,7 +637,7 @@ func (s *server) uploadProfileImage(w http.ResponseWriter, r *http.Request) *htt
 		return s.dbFailure(e)
 	}
 	b, err := s.scanImageBody(s.db.QueryRow(ctx,
-		"SELECT i.id::text, i.storage_key, i.alt, i.width, i.height, i.mime_type, i.origin, i.status, gi.position, gi.role FROM garden_images gi "+
+		"SELECT "+imageBodyCols+", gi.position, gi.role FROM garden_images gi "+
 			"JOIN images i ON i.id = gi.image_id WHERE gi.image_id = $1::uuid", imageID), false, true)
 	if err != nil {
 		return s.dbFailure(err)

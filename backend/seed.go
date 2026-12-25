@@ -11,9 +11,7 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -153,15 +151,7 @@ func seedMain(args []string, e env) int {
 	if !requireDemoDataAllowed(e) {
 		return 1
 	}
-	has := func(f string) bool {
-		for _, a := range args {
-			if a == f {
-				return true
-			}
-		}
-		return false
-	}
-	reset, extend := has("--reset"), has("--extend")
+	reset, extend := hasFlag(args, "--reset"), hasFlag(args, "--extend")
 	url := e.str("DATABASE_URL")
 	if url == "" {
 		fmt.Println("DATABASE_URL が未設定です")
@@ -289,8 +279,7 @@ func readSeedSource(entry demoImage, dir, url string) ([]byte, error) {
 	if len(data) > seedSourceMaxBytes {
 		return nil, fmt.Errorf("%s が大きすぎます", entry.File)
 	}
-	sum := sha256.Sum256(data)
-	if hex.EncodeToString(sum[:]) != entry.Sha256 {
+	if sha256Hex(data) != entry.Sha256 {
 		return nil, fmt.Errorf("%s の sha256 がマニフェストと一致しません。別の画像かもしれないので、使いません", entry.File)
 	}
 	return data, nil
@@ -372,7 +361,7 @@ func (s *server) seedImages(ctx context.Context, dir, url string, out func(strin
 				var one int
 				switch err := s.db.QueryRow(ctx, "SELECT 1 FROM recruit_images WHERE recruit_id = $1 AND is_hero", recruitID).Scan(&one); {
 				case errors.Is(err, pgx.ErrNoRows):
-					if _, err := s.db.Exec(ctx, "UPDATE recruit_images SET is_hero = true WHERE recruit_id = $1 AND image_id = $2::uuid", recruitID, imageID); err != nil {
+					if err := markHeroImage(ctx, s.db, recruitID, imageID); err != nil {
 						return nil, err
 					}
 				case err != nil:

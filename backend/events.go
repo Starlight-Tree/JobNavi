@@ -19,7 +19,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -167,6 +166,25 @@ func (s *server) similaritySums(ctx context.Context, pivotIDs, candidateIDs []in
 
 // ---- 順位づけ ----
 
+// candidate は、順位づけの候補の行（求人の ID・共起の数・条件の一致の数）。
+type candidate struct{ id, cooc, matches int32 }
+
+// collectCandidates は、候補の行をすべて読む。ids は、同じ並びの求人の ID。
+func collectCandidates(rows pgx.Rows) (list []candidate, ids []int32, err error) {
+	list, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (candidate, error) {
+		var x candidate
+		return x, r.Scan(&x.id, &x.cooc, &x.matches)
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	ids = make([]int32, len(list))
+	for i, x := range list {
+		ids[i] = x.id
+	}
+	return list, ids, nil
+}
+
 // rankRelated は、求人 recruitID に関連する、表示中の求人（自分は含めない）。
 // 並び: (1) 同じ利用者が両方を閲覧した、その利用者の数（共起）の多い順、(2) 条件（雇用形態・エリア・職種）の一致の数
 // （埋め込みがあれば、その類似度 × embeddingWeight を足したもの）の多い順、(3) ID の昇順。
@@ -184,17 +202,9 @@ func (s *server) rankRelated(ctx context.Context, recruitID int32, limit int) ([
 	if err != nil {
 		return nil, err
 	}
-	type row struct{ id, cooc, matches int32 }
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
-		var x row
-		return x, r.Scan(&x.id, &x.cooc, &x.matches)
-	})
+	list, ids, err := collectCandidates(rows)
 	if err != nil {
 		return nil, err
-	}
-	ids := make([]int32, len(list))
-	for i, x := range list {
-		ids[i] = x.id
 	}
 	sims, err := s.similaritySums(ctx, []int32{recruitID}, ids)
 	if err != nil {
@@ -251,17 +261,9 @@ func (s *server) rankRecommendations(ctx context.Context, userID int32, limit in
 	if err != nil {
 		return nil, err
 	}
-	type row struct{ id, cooc, matches int32 }
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
-		var x row
-		return x, r.Scan(&x.id, &x.cooc, &x.matches)
-	})
+	list, ids, err := collectCandidates(rows)
 	if err != nil {
 		return nil, err
-	}
-	ids := make([]int32, len(list))
-	for i, x := range list {
-		ids[i] = x.id
 	}
 	sims, err := s.similaritySums(ctx, seen, ids)
 	if err != nil {
@@ -310,54 +312,59 @@ func (s *server) summaries(ctx context.Context, ids []int32) ([]recruitSummary, 
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	ordered := make([]int32, 0, len(ids))
 	for _, id := range ids {
-		if _, ok := byID[id]; ok { // 順位づけのあとで非表示になった求人は、落とす
-			ordered = append(ordered, id)
+		if item, ok := byID[id]; ok { // 順位づけのあとで非表示になった求人は、落とす
+			out = append(out, item)
 		}
 	}
-	heroes, err := s.heroImages(ctx, ordered)
-	if err != nil {
+	if err := s.attachHeroes(ctx, out); err != nil {
 		return nil, err
-	}
-	for _, id := range ordered {
-		item := byID[id]
-		if h, ok := heroes[id]; ok {
-			hero := h
-			item.HeroImage = &hero
-		}
-		out = append(out, item)
 	}
 	return out, nil
 }
 
-// ---- API ----
-
-// pathRecruitID は {id} を読む。int4 の範囲を外れる id は、どの求人でもない（ok=false）。
-func pathRecruitID(r *http.Request) (id int32, inRange bool, e *httpError) {
-	var v validation
-	n := v.intParam([]any{"path", "recruit_id"}, r.PathValue("id"), nil, nil)
-	if e := v.err(); e != nil {
-		return 0, false, e
+// attachHeroes は、一覧の求人に代表画像（hero_image）を結ぶ。画像は、渡した分をまとめて 1 回の SQL で引く。
+func (s *server) attachHeroes(ctx context.Context, items []recruitSummary) error {
+	ids := make([]int32, len(items))
+	for i := range items {
+		ids[i] = items[i].ID
 	}
-	if !n.IsInt64() || n.Int64() < math.MinInt32 || n.Int64() > math.MaxInt32 {
-		return 0, false, nil
+	heroes, err := s.heroImages(ctx, ids)
+	if err != nil {
+		return err
 	}
-	return int32(n.Int64()), true, nil
+	for i := range items {
+		if h, ok := heroes[items[i].ID]; ok {
+			items[i].HeroImage = &h
+		}
+	}
+	return nil
 }
 
-// readLimit は ?limit=（1〜12。既定は def）。
-func readLimit(r *http.Request, def int) (int, *httpError) {
-	raw, ok := lastValue(r.URL.Query(), "limit")
-	if !ok {
-		return def, nil
+// ---- API ----
+
+// readLimit は ?limit=（1〜12。既定は def）。誤りは v に足す。
+func readLimit(v *validation, r *http.Request, def int) int {
+	if raw, ok := lastValue(r.URL.Query(), "limit"); ok {
+		if n := v.intParam([]any{"query", "limit"}, raw, i64(1), i64(12)); n != nil {
+			return int(n.Int64())
+		}
 	}
-	var v validation
-	n := v.intParam([]any{"query", "limit"}, raw, i64(1), i64(12))
-	if e := v.err(); e != nil {
-		return 0, e
+	return def
+}
+
+// writeRanked は、順位づけの結果を、並びのとおりに、一覧と同じ形で返す。
+func (s *server) writeRanked(ctx context.Context, w http.ResponseWriter, rk []ranked) *httpError {
+	ids := make([]int32, len(rk))
+	for i, x := range rk {
+		ids[i] = x.recruitID
 	}
-	return int(n.Int64()), nil
+	items, err := s.summaries(ctx, ids)
+	if err != nil {
+		return s.dbFailure(err)
+	}
+	writeJSON(w, http.StatusOK, items, nil)
+	return nil
 }
 
 // recordView は閲覧を記録する。同じ利用者・同じ求人は、直近 dedupMinutes 分に 1 件あれば足さない（それでも 204）。表示中でない・無い求人は 404。
@@ -368,8 +375,9 @@ func (s *server) recordView(w http.ResponseWriter, r *http.Request) *httpError {
 	if e != nil {
 		return e
 	}
-	id, inRange, e := pathRecruitID(r)
-	if e != nil {
+	var v validation
+	id, inRange := recruitIDParam(&v, r)
+	if e := v.err(); e != nil {
 		return e
 	}
 	if !inRange {
@@ -409,20 +417,14 @@ func (s *server) recordView(w http.ResponseWriter, r *http.Request) *httpError {
 func (s *server) related(w http.ResponseWriter, r *http.Request) *httpError {
 	// 検査の誤りは、宣言の順（path → query）にまとめて返す
 	var v validation
-	n := v.intParam([]any{"path", "recruit_id"}, r.PathValue("id"), nil, nil)
-	limit := 4
-	if raw, ok := lastValue(r.URL.Query(), "limit"); ok {
-		if m := v.intParam([]any{"query", "limit"}, raw, i64(1), i64(12)); m != nil {
-			limit = int(m.Int64())
-		}
-	}
+	id, inRange := recruitIDParam(&v, r)
+	limit := readLimit(&v, r, 4)
 	if e := v.err(); e != nil {
 		return e
 	}
-	if !n.IsInt64() || n.Int64() < math.MinInt32 || n.Int64() > math.MaxInt32 {
+	if !inRange {
 		return newHTTPError(http.StatusNotFound, detailNoRecruit)
 	}
-	id := int32(n.Int64())
 	ctx, cancel := dbContext(r)
 	defer cancel()
 	var one int
@@ -437,16 +439,7 @@ func (s *server) related(w http.ResponseWriter, r *http.Request) *httpError {
 	if err != nil {
 		return s.dbFailure(err)
 	}
-	ids := make([]int32, len(rk))
-	for i, x := range rk {
-		ids[i] = x.recruitID
-	}
-	items, err := s.summaries(ctx, ids)
-	if err != nil {
-		return s.dbFailure(err)
-	}
-	writeJSON(w, http.StatusOK, items, nil)
-	return nil
+	return s.writeRanked(ctx, w, rk)
 }
 
 func (s *server) recommendations(w http.ResponseWriter, r *http.Request) *httpError {
@@ -456,32 +449,22 @@ func (s *server) recommendations(w http.ResponseWriter, r *http.Request) *httpEr
 	if e != nil {
 		return e
 	}
-	limit, e := readLimit(r, 6)
-	if e != nil {
+	var v validation
+	limit := readLimit(&v, r, 6)
+	if e := v.err(); e != nil {
 		return e
 	}
 	rk, err := s.rankRecommendations(ctx, u.ID, limit)
 	if err != nil {
 		return s.dbFailure(err)
 	}
-	ids := make([]int32, len(rk))
-	for i, x := range rk {
-		ids[i] = x.recruitID
-	}
-	items, err := s.summaries(ctx, ids)
-	if err != nil {
-		return s.dbFailure(err)
-	}
-	writeJSON(w, http.StatusOK, items, nil)
-	return nil
+	return s.writeRanked(ctx, w, rk)
 }
 
 // setEmbedding は求人の埋め込みを入れる（あれば置き換える）。トランザクションは呼ぶ側が決める。値を入れる CLI・API は作っていない
 // （埋め込みを作るには実 API が要る。入れるときは、回数と費用を示して承認を得てから、別の道具で行う）。
 // vector は、1 つ以上の有限の数。model は、1〜200 文字のモデルの名前（モデルが違うベクトルどうしは比べない）。求人が無ければ、外部キーのエラーになる。
-func setEmbedding(ctx context.Context, tx interface {
-	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
-}, recruitID int32, model string, vector []float64) error {
+func setEmbedding(ctx context.Context, tx execer, recruitID int32, model string, vector []float64) error {
 	if n := utf8.RuneCountInString(model); n < 1 || n > 200 {
 		return errors.New("model は 1〜200 文字の文字列にしてください")
 	}

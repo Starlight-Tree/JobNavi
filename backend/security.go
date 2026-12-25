@@ -6,10 +6,8 @@ package main
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/hex"
 	"fmt"
 	"strconv"
 	"strings"
@@ -32,8 +30,7 @@ const (
 var b64NoPad = base64.RawStdEncoding
 
 func digest(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
+	return sha256Hex([]byte(token))
 }
 
 func newToken() string {

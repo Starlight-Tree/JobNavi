@@ -154,7 +154,7 @@ func readSearchParams(r *http.Request, withPaging bool) (searchParams, *httpErro
 	}
 	if raw, ok := lastValue(vals, "q"); ok {
 		if utf8.RuneCountInString(raw) > keywordMaxLength {
-			v.issues = append(v.issues, issue{Type: "string_too_long", Loc: []any{"query", "q"}, Msg: fmt.Sprintf("String should have at most %d characters", keywordMaxLength), Input: raw, Ctx: map[string]any{"max_length": keywordMaxLength}})
+			v.issues = append(v.issues, tooLongIssue([]any{"query", "q"}, raw, keywordMaxLength))
 		} else {
 			p.q = raw
 		}
@@ -420,7 +420,6 @@ func (s *server) searchRecruits(w http.ResponseWriter, r *http.Request) *httpErr
 		return s.dbFailure(err)
 	}
 	items := []recruitSummary{}
-	idList := []int32{}
 	for rows.Next() {
 		item, err := scanSummary(rows)
 		if err != nil {
@@ -428,20 +427,12 @@ func (s *server) searchRecruits(w http.ResponseWriter, r *http.Request) *httpErr
 			return s.dbFailure(err)
 		}
 		items = append(items, item)
-		idList = append(idList, item.ID)
 	}
 	if err := rows.Err(); err != nil {
 		return s.dbFailure(err)
 	}
-	heroes, err := s.heroImages(ctx, idList) // 画像は、この 1 ページの分をまとめて 1 回で引く
-	if err != nil {
+	if err := s.attachHeroes(ctx, items); err != nil {
 		return s.dbFailure(err)
-	}
-	for i := range items {
-		if h, ok := heroes[items[i].ID]; ok {
-			hero := h
-			items[i].HeroImage = &hero
-		}
 	}
 	last := (total + p.perPage - 1) / p.perPage
 	if last < 1 {
@@ -453,15 +444,13 @@ func (s *server) searchRecruits(w http.ResponseWriter, r *http.Request) *httpErr
 
 func (s *server) recruitDetail(w http.ResponseWriter, r *http.Request) *httpError {
 	var v validation
-	n := v.intParam([]any{"path", "recruit_id"}, r.PathValue("id"), nil, nil)
+	id, inRange := recruitIDParam(&v, r)
 	if e := v.err(); e != nil {
 		return e
 	}
-	// int4 の範囲を外れる id は、どの求人でもない
-	if !n.IsInt64() || n.Int64() < math.MinInt32 || n.Int64() > math.MaxInt32 {
+	if !inRange {
 		return newHTTPError(http.StatusNotFound, detailNoRecruit)
 	}
-	id := int32(n.Int64())
 	ctx, cancel := dbContext(r)
 	defer cancel()
 	var d recruitDetail

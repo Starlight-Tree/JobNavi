@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const maxImagesPerRecruit = 10
@@ -40,9 +41,18 @@ func newUUID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
-type queryRower interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}
+// プールとトランザクションのどちらでも受けられるようにする、必要な操作だけの型。
+type (
+	queryRower interface {
+		QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	}
+	querier interface {
+		Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	}
+	execer interface {
+		Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	}
+)
 
 // registerImage は、検証済みの画像を保存して、公開中（approved）で登録する。失敗したら、作りかけの行と実体を消して例外を返す。
 func (s *server) registerImage(ctx context.Context, p processed, alt, origin string, ownerGardenID *int32, demoKey *string) (string, error) {
@@ -60,7 +70,7 @@ func (s *server) registerImage(ctx context.Context, p processed, alt, origin str
 	}
 	err := s.store.Put(ctx, key, p.data, p.mime)
 	if err == nil {
-		_, err = s.db.Exec(ctx, "UPDATE images SET status = 'approved', approved_at = now(), status_changed_at = now() WHERE id = $1::uuid AND status = 'uploading'", id)
+		err = s.approveUpload(ctx, id)
 	}
 	if err != nil {
 		// 補償: 作りかけの行と実体を消す。消せなければ uploading のまま残り、reconcile が報告する
@@ -76,6 +86,25 @@ func (s *server) registerImage(ctx context.Context, p processed, alt, origin str
 		return "", err
 	}
 	return id, nil
+}
+
+// approveUpload は、登録の途中（uploading）の画像を公開中（approved）にする。
+func (s *server) approveUpload(ctx context.Context, imageID string) error {
+	_, err := s.db.Exec(ctx, "UPDATE images SET status = 'approved', approved_at = now(), status_changed_at = now() WHERE id = $1::uuid AND status = 'uploading'", imageID)
+	return err
+}
+
+// linkRecruitImage は、画像を求人の表示順の最後に結ぶ。
+func linkRecruitImage(ctx context.Context, q execer, recruitID int32, imageID string) error {
+	_, err := q.Exec(ctx,
+		"INSERT INTO recruit_images (recruit_id, image_id, position) SELECT $1::int, $2::uuid, COALESCE(MAX(position) + 1, 0) FROM recruit_images WHERE recruit_id = $1::int", recruitID, imageID)
+	return err
+}
+
+// markHeroImage は、求人の画像にヒーローの印を付ける（ほかの画像の印は外さない）。
+func markHeroImage(ctx context.Context, q execer, recruitID int32, imageID string) error {
+	_, err := q.Exec(ctx, "UPDATE recruit_images SET is_hero = true WHERE recruit_id = $1 AND image_id = $2::uuid", recruitID, imageID)
+	return err
 }
 
 // unlinkIfUnused は、どこからも参照されなくなった画像を deleted にして、消す実体の保存キーを返す（参照が残っていれば nil）。

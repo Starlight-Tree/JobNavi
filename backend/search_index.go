@@ -15,8 +15,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -102,26 +100,19 @@ func (e *searchEngine) build(ctx context.Context, uid string, documents []map[st
 		{http.MethodPatch, "/indexes/" + uid + "/settings", engineSettings()},
 	}
 	for _, s := range steps {
-		task, _, err := e.call(ctx, s.method, s.path, s.body)
-		if err != nil {
-			return err
-		}
-		if err := e.wait(ctx, task); err != nil {
+		if err := e.do(ctx, s.method, s.path, s.body); err != nil {
 			return err
 		}
 	}
 	for start := 0; start < len(documents); start += engineBatch {
-		task, _, err := e.call(ctx, http.MethodPost, "/indexes/"+uid+"/documents", documents[start:min(start+engineBatch, len(documents))])
-		if err != nil {
-			return err
-		}
-		if err := e.wait(ctx, task); err != nil {
+		if err := e.do(ctx, http.MethodPost, "/indexes/"+uid+"/documents", documents[start:min(start+engineBatch, len(documents))]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// do は書き込みを 1 回送り、その処理（タスク）が終わるまで待つ。
 func (e *searchEngine) do(ctx context.Context, method, path string, body any) error {
 	task, _, err := e.call(ctx, method, path, body)
 	if err != nil {
@@ -134,9 +125,7 @@ func (e *searchEngine) do(ctx context.Context, method, path string, body any) er
 // いつも別名の索引（recruits_next）に全件を入れてから、使う名前にする。すでに索引があるときは入れ替え（swap）、無いときは改名する。
 // 作っている間は、使う名前の索引が「空・一部だけ」になる時間が無い（古い索引で検索できるか、索引が無くて Postgres に退避する）。途中で失敗しても、同じ。
 // 文は search_fold（0009）を通した形で入れる。索引に入れる列（engineSearchable）は、recruit_search_text（0009）の対象の列と同じ。片方を変えたら、もう片方も直す。
-func (e *searchEngine) reindex(ctx context.Context, db interface {
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-}, out func(string)) (int, error) {
+func (e *searchEngine) reindex(ctx context.Context, db querier, out func(string)) (int, error) {
 	cols := make([]string, len(engineSearchable))
 	for i, c := range engineSearchable {
 		cols[i] = fmt.Sprintf("search_fold(%s)", c) // 列名は、このモジュールの固定の文字列だけ
@@ -231,21 +220,19 @@ func searchIndexMain(args []string, e env) int {
 	}
 	engine := newSearchEngine(*meili, func(string, ...any) {})
 	ctx := context.Background()
-	for _, a := range args {
-		if a == "--status" {
-			exists, n, err := engine.status(ctx)
-			if err != nil {
-				fmt.Printf("失敗しました。%s\n", err)
-				return 1
-			}
-			fmt.Println("検索エンジン: 届きます")
-			if exists {
-				fmt.Printf("索引: あり（%d 件）\n", n)
-			} else {
-				fmt.Println("索引: なし（api search-index で作る）")
-			}
-			return 0
+	if hasFlag(args, "--status") {
+		exists, n, err := engine.status(ctx)
+		if err != nil {
+			fmt.Printf("失敗しました。%s\n", err)
+			return 1
 		}
+		fmt.Println("検索エンジン: 届きます")
+		if exists {
+			fmt.Printf("索引: あり（%d 件）\n", n)
+		} else {
+			fmt.Println("索引: なし（api search-index で作る）")
+		}
+		return 0
 	}
 	url := e.str("DATABASE_URL")
 	if url == "" {

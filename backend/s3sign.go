@@ -76,8 +76,7 @@ func signV4(keyID, secret, method, host, canonicalURI, canonicalQuery, payloadHa
 	signedHeaders := strings.Join(names, ";")
 	canonicalRequest := strings.Join([]string{method, canonicalURI, canonicalQuery, canonicalHeaders.String(), signedHeaders, payloadHash}, "\n")
 	scope := day + "/" + s3Region + "/" + s3Service + "/aws4_request"
-	hash := sha256.Sum256([]byte(canonicalRequest))
-	stringToSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + hex.EncodeToString(hash[:])
+	stringToSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + sha256Hex([]byte(canonicalRequest))
 	key := hmacSHA256([]byte("AWS4"+secret), day)
 	key = hmacSHA256(key, s3Region)
 	key = hmacSHA256(key, s3Service)

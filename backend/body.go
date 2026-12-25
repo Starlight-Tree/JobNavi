@@ -9,6 +9,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -94,6 +95,21 @@ func stringField(obj map[string]any, name string, issues *[]issue) (string, bool
 	return s, true
 }
 
+// lengthIssue は、文字数 n が 1〜maxLen に収まらないときの誤り（ng=true）。input は、送られたままの値。
+func lengthIssue(loc []any, input string, n, maxLen int) (bad issue, ng bool) {
+	switch {
+	case n < 1:
+		return issue{Type: "string_too_short", Loc: loc, Msg: "String should have at least 1 character", Input: input, Ctx: map[string]any{"min_length": 1}}, true
+	case n > maxLen:
+		return tooLongIssue(loc, input, maxLen), true
+	}
+	return issue{}, false
+}
+
+func tooLongIssue(loc []any, input string, maxLen int) issue {
+	return issue{Type: "string_too_long", Loc: loc, Msg: fmt.Sprintf("String should have at most %d characters", maxLen), Input: input, Ctx: map[string]any{"max_length": maxLen}}
+}
+
 // validateUpdateName は PATCH /api/auth/me の本文（UpdateNameRequest）を検査する。
 // display_name: 前後の空白を除いた 1〜30 文字で、改行・タブなどの制御文字を含まない。
 func validateUpdateName(b jsonBody) (string, *httpError) {
@@ -108,12 +124,8 @@ func validateUpdateName(b jsonBody) (string, *httpError) {
 	}
 	loc := []any{"body", "display_name"}
 	stripped := strings.TrimFunc(s, isPySpace)
-	n := utf8.RuneCountInString(stripped)
-	switch {
-	case n < 1:
-		return "", validationFail(issue{Type: "string_too_short", Loc: loc, Msg: "String should have at least 1 character", Input: s, Ctx: map[string]any{"min_length": 1}})
-	case n > 30:
-		return "", validationFail(issue{Type: "string_too_long", Loc: loc, Msg: "String should have at most 30 characters", Input: s, Ctx: map[string]any{"max_length": 30}})
+	if bad, ng := lengthIssue(loc, s, utf8.RuneCountInString(stripped), 30); ng {
+		return "", validationFail(bad)
 	}
 	for _, r := range stripped {
 		if !isPrintable(r) {

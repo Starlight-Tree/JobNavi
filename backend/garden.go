@@ -176,23 +176,17 @@ func validateLogin(b jsonBody) (email, password string, e *httpError) {
 		return "", "", e
 	}
 	var issues []issue
-	if raw, present := obj["email"]; !present {
-		issues = append(issues, issue{Type: "missing", Loc: []any{"body", "email"}, Msg: "Field required", Input: obj})
-	} else if str, ok := raw.(string); !ok {
-		issues = append(issues, issue{Type: "string_type", Loc: []any{"body", "email"}, Msg: "Input should be a valid string", Input: raw})
-	} else if normalized, reason := validateEmail(str); reason != "" {
-		issues = append(issues, issue{Type: "value_error", Loc: []any{"body", "email"}, Msg: emailPrefix + reason, Input: str, Ctx: map[string]any{"reason": reason}})
-	} else {
-		email = strings.ToLower(strings.TrimFunc(normalized, isPySpace))
+	if str, ok := stringField(obj, "email", &issues); ok {
+		if normalized, reason := validateEmail(str); reason != "" {
+			issues = append(issues, issue{Type: "value_error", Loc: []any{"body", "email"}, Msg: emailPrefix + reason, Input: str, Ctx: map[string]any{"reason": reason}})
+		} else {
+			email = strings.ToLower(strings.TrimFunc(normalized, isPySpace))
+		}
 	}
 	if str, ok := stringField(obj, "password", &issues); ok {
-		loc := []any{"body", "password"}
-		switch n := utf8.RuneCountInString(str); {
-		case n < 1:
-			issues = append(issues, issue{Type: "string_too_short", Loc: loc, Msg: "String should have at least 1 character", Input: str, Ctx: map[string]any{"min_length": 1}})
-		case n > 128:
-			issues = append(issues, issue{Type: "string_too_long", Loc: loc, Msg: "String should have at most 128 characters", Input: str, Ctx: map[string]any{"max_length": 128}})
-		default:
+		if bad, ng := lengthIssue([]any{"body", "password"}, str, utf8.RuneCountInString(str), 128); ng {
+			issues = append(issues, bad)
+		} else {
 			password = str
 		}
 	}

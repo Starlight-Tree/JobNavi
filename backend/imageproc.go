@@ -7,9 +7,7 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
@@ -356,7 +354,6 @@ func processImage(raw []byte, maxBytes int64) (processed, error) {
 		}
 	}
 	data := out.Bytes()
-	sum := sha256.Sum256(data)
 	mime := imageFormats[format]
-	return processed{data: data, mime: mime[0], ext: mime[1], width: work.Bounds().Dx(), height: work.Bounds().Dy(), sha256: hex.EncodeToString(sum[:])}, nil
+	return processed{data: data, mime: mime[0], ext: mime[1], width: work.Bounds().Dx(), height: work.Bounds().Dy(), sha256: sha256Hex(data)}, nil
 }
