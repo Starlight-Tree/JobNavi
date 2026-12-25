@@ -4,6 +4,7 @@ package main
 //   - 構文の誤り: {"type":"json_invalid","loc":["body",位置],"msg":"JSON decode error","input":{},"ctx":{"error":"…"}}。
 //     位置と文は、Python の json（C の scanner）と同じになるよう、同じ規則で走査する（pyJSONError）
 //   - 本文が空: {"type":"missing","loc":["body"],"msg":"Field required","input":null}
+//   - 入れ子が深すぎる: 400（FastAPI は、json.loads の RecursionError を 400 にする）
 //   - 検査（フィールド）は、認証のあと（FastAPI は、構文 → 依存（認証）→ 検査の順）
 
 import (
@@ -23,7 +24,11 @@ type jsonBody struct {
 	nonJS bool // Content-Type が JSON でない（FastAPI は、本文を文字列のまま扱う）
 }
 
-// readJSONBody は、本文を読み、JSON として解析する。構文の誤りは 422（json_invalid）、UTF-8 でない本文は 400。
+// maxJSONDepth は、配列・オブジェクトの入れ子の上限。encoding/json の上限と同じ（旧 Python も、ほぼ同じ深さで RecursionError になる）。
+// 走査は再帰なので、上限が無いと、`[` を並べただけの本文でスタックがあふれ、プロセスごと落ちる（recover では救えない）。
+const maxJSONDepth = 10000
+
+// readJSONBody は、本文を読み、JSON として解析する。構文の誤りは 422（json_invalid）、UTF-8 でない本文・入れ子が深すぎる本文は 400。
 func readJSONBody(r *http.Request) (jsonBody, *httpError) {
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
 	if err != nil {
@@ -43,6 +48,9 @@ func readJSONBody(r *http.Request) (jsonBody, *httpError) {
 		return b, newHTTPError(http.StatusBadRequest, "There was an error parsing the body")
 	}
 	if msg, pos, bad := pyJSONError([]rune(b.raw)); bad {
+		if msg == errJSONTooDeep.msg {
+			return b, newHTTPError(http.StatusBadRequest, "There was an error parsing the body")
+		}
 		return b, &httpError{status: http.StatusUnprocessableEntity, detail: "Unprocessable Entity", issues: []issue{{
 			Type: "json_invalid", Loc: []any{"body", pos}, Msg: "JSON decode error", Input: map[string]any{}, Ctx: map[string]any{"error": msg},
 		}}}
@@ -138,13 +146,17 @@ func validateUpdateName(b jsonBody) (string, *httpError) {
 // ---- Python の json（C の scanner）と同じ位置・文の構文エラー ----
 
 type pyJSONScanner struct {
-	s []rune
+	s     []rune
+	depth int // 今いる配列・オブジェクトの入れ子の深さ
 }
 
 type pyJSONErr struct {
 	msg string
 	pos int
 }
+
+// errJSONTooDeep は、構文の誤りではなく、入れ子が maxJSONDepth を超えたこと（応答には出さない）。
+var errJSONTooDeep = &pyJSONErr{msg: "nested too deeply"}
 
 func (p *pyJSONScanner) ws(i int) int {
 	for i < len(p.s) && (p.s[i] == ' ' || p.s[i] == '\t' || p.s[i] == '\n' || p.s[i] == '\r') {
@@ -181,11 +193,16 @@ func (p *pyJSONScanner) value(idx int) (int, bool, *pyJSONErr) {
 	case c == '"':
 		end, e := p.str(idx + 1)
 		return end, e == nil, e
-	case c == '{':
-		end, e := p.object(idx + 1)
-		return end, e == nil, e
-	case c == '[':
-		end, e := p.array(idx + 1)
+	case c == '{' || c == '[':
+		if p.depth++; p.depth > maxJSONDepth {
+			return idx, false, errJSONTooDeep
+		}
+		scan := p.array
+		if c == '{' {
+			scan = p.object
+		}
+		end, e := scan(idx + 1)
+		p.depth--
 		return end, e == nil, e
 	case c == 'n' && p.hasPrefix(idx, "null"):
 		return idx + 4, true, nil
@@ -381,6 +398,7 @@ func (p *pyJSONScanner) object(end int) (int, *pyJSONErr) {
 }
 
 // pyJSONError は、本文が Python の json.loads で構文エラーになるとき、(文, 位置, true)。位置は文字（コードポイント）の番号。
+// 入れ子が深すぎるときは、文が errJSONTooDeep.msg。
 func pyJSONError(s []rune) (string, int, bool) {
 	p := &pyJSONScanner{s: s}
 	idx := p.ws(0)
