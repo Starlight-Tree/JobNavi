@@ -13,6 +13,7 @@ Compose ベース。`devcontainer.json` が、`../docker-compose.yml`（アプ�
   gcloud の日常の ID は、閲覧専用のなりすまし（`CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT`。設定済みで、そのサービスアカウントは未作成。状態は `access-separation.md`）。
   書き込みは、既定では実行せず、コマンドを提示してユーザーに実行してもらう。ユーザーが明示して実行を頼んだときだけ、コマンドごとに示して承認を得てから実行する（フックの `ask` の趣旨）。
 - **`initializeCommand` はホストで実行される。** `devcontainer.json` を書き換えると、ホスト側の動作が変わる。変更は差分を示して承認を得る。
+- **`.devcontainer/`・`.git/hooks/`・`.git/config`・`.claude/`（`handoff/` を除く）は、コンテナの中からは読み取り専用。** ホストの git・Claude Code・`initializeCommand` が承認なしに読むファイルを、中から書き換えられないようにするため。変更はホストで行う（中では `git config`・`git push -u`・「常に許可」の保存も失敗する）。範囲は `docker-compose.yml` の `dev` のコメント。
 - **相対パスの基準は、最初の Compose ファイル（`../docker-compose.yml`）のあるリポジトリ直下。** `docker-compose.yml`（このフォルダーの）の `build.context` は `.devcontainer` で、`Dockerfile` もここにある。
 - **再ビルドの可能性を壊さない。** ホストの絶対パス・別プロジェクトのファイル・外部のアカウント（GCP のプロジェクト ID など）を足す変更は、先に確認する。再ビルドはホストの作業で、承認なしに実行しない。
 - `workspaceFolder` と `dev` のマウントの行き先は `/workspaces/jobnavi`（変更したら、開発コンテナの再作成が要る）。
