@@ -119,7 +119,7 @@ func (s *server) currentUser(ctx context.Context, r *http.Request) (user, *httpE
 	if s.jwt == nil {
 		return zero, newHTTPError(http.StatusServiceUnavailable, detailNotConfigured)
 	}
-	ident, err := s.jwt.verify(token)
+	ident, err := s.jwt.verify(ctx, token)
 	switch {
 	case errors.Is(err, errAuthUnavailable):
 		return zero, newHTTPError(http.StatusServiceUnavailable, detailUnavailable)

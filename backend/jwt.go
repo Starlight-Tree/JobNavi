@@ -9,10 +9,12 @@ package main
 //   - 利用者の ID は、検証に通ったトークンの sub だけから取る
 //   - トークンの中身・Authorization ヘッダはログに出さない（失敗の種類だけ）
 //   - 鍵を取れないときは、前に取れた鍵で続ける。前の鍵が無ければ、検証できない（呼び出し側は 503）。共有秘密の検証には切り替えない
+//   - 鍵の取得は同時に 1 本だけ。ほかの要求は一緒に待ち、自分の期限が来たら（相手が切断したら）待つのをやめる
 //
 // PyJWT と違う点: exp・nbf・iat が数値以外（文字列など）のトークンは、数値として読まず拒否する（署名つきなので Better Auth は出さない）。
 
 import (
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -38,6 +40,7 @@ const (
 	maxJWKSBytes      = 1_000_000
 	jwksKeysTTL       = 600 * time.Second
 	jwksMinRefreshGap = 60 * time.Second // 未知の kid を理由にした取り直しの最小間隔（でたらめな kid での増幅を防ぐ）
+	jwksRetryGap      = 3 * time.Second  // 鍵が 1 つも無いとき、取得に失敗してから次に試すまでの間隔
 	jwksUserAgent     = "jobnavi-api/1.0"
 	displayNameMax    = 30
 	maxEmail          = 254
@@ -137,8 +140,10 @@ type jwksCache struct {
 
 	mu          sync.Mutex
 	keys        map[string]*jwk
-	fetchedAt   time.Time // 最後に取得に成功した時刻
-	attemptedAt time.Time // 最後に取得を試みた時刻
+	fetchedAt   time.Time     // 最後に取得に成功した時刻
+	attemptedAt time.Time     // 最後に取得を試みた時刻
+	failedAt    time.Time     // 最後の取得が失敗したとき、その時刻（成功したら空）
+	fetching    chan struct{} // 取得の最中だけ。終わると閉じる
 }
 
 func newJWKSCache(url string, logf func(string, ...any)) *jwksCache {
@@ -174,33 +179,66 @@ func (c *jwksCache) fetch() (map[string]*jwk, error) {
 	return parseKeys(doc), nil
 }
 
-func (c *jwksCache) key(kid string) (*jwk, error) {
+// key は kid の公開鍵。JWKS に無ければ nil。鍵が 1 つも無く、取得もできないとき・待つ間に ctx が終わったときは errAuthUnavailable。
+func (c *jwksCache) key(ctx context.Context, kid string) (*jwk, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	now := time.Now()
 	expired := c.fetchedAt.IsZero() || now.Sub(c.fetchedAt) >= jwksKeysTTL
-	if !expired {
-		if k, ok := c.keys[kid]; ok {
-			return k, nil
-		}
+	if k, ok := c.keys[kid]; ok && !expired {
+		c.mu.Unlock()
+		return k, nil
 	}
-	recently := !c.attemptedAt.IsZero() && now.Sub(c.attemptedAt) < jwksMinRefreshGap
-	if recently && len(c.keys) > 0 {
-		return c.keys[kid], nil
-	}
-	c.attemptedAt = now
-	keys, err := c.fetch()
-	if err != nil {
-		// 失敗の種類だけを残す（URL・本文は出さない）。前の鍵があれば、それで検証を続ける
-		c.logf("JWKS を取得できませんでした (%T)", err)
-		if len(c.keys) == 0 {
+	fetching := c.fetching
+	switch {
+	case fetching != nil: // ほかの要求が取得している
+		c.mu.Unlock()
+		select {
+		case <-fetching:
+		case <-ctx.Done():
 			return nil, errAuthUnavailable
 		}
-		return c.keys[kid], nil
+	case c.triedRecently(now):
+		c.mu.Unlock()
+	default:
+		c.attemptedAt = now
+		c.fetching = make(chan struct{})
+		c.mu.Unlock()
+		c.refresh()
 	}
-	c.keys = keys
-	c.fetchedAt = time.Now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.keys) == 0 && !c.failedAt.IsZero() {
+		return nil, errAuthUnavailable
+	}
 	return c.keys[kid], nil
+}
+
+// triedRecently は、取得を試したばかりか。鍵があるときは、最後に試した時刻から数える。無いときは、失敗の直後だけ（成功して空だったなら、すぐ取り直す）。
+func (c *jwksCache) triedRecently(now time.Time) bool {
+	if len(c.keys) > 0 {
+		return now.Sub(c.attemptedAt) < jwksMinRefreshGap
+	}
+	return now.Sub(c.failedAt) < jwksRetryGap
+}
+
+// refresh は、鍵を取り直して、待っている要求に知らせる。取れなければ、前の鍵を残す。取得の間は、ロックを持たない。
+func (c *jwksCache) refresh() {
+	var keys map[string]*jwk
+	err := errAuthUnavailable
+	defer func() { // 途中で panic しても、待っている要求を残さない
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if err != nil {
+			c.failedAt = time.Now()
+		} else {
+			c.keys, c.fetchedAt, c.failedAt = keys, time.Now(), time.Time{}
+		}
+		close(c.fetching)
+		c.fetching = nil
+	}()
+	if keys, err = c.fetch(); err != nil {
+		c.logf("JWKS を取得できませんでした (%T)", err) // 失敗の種類だけを残す（URL・本文は出さない）
+	}
 }
 
 type jwtVerifier struct {
@@ -290,7 +328,7 @@ func audienceMatches(claim any, want string) bool {
 }
 
 // verify はトークンを検証して、ログイン中の人を返す。受け付けないときは errInvalidToken、鍵が取れないときは errAuthUnavailable。
-func (v *jwtVerifier) verify(token string) (identity, error) {
+func (v *jwtVerifier) verify(ctx context.Context, token string) (identity, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return identity{}, errInvalidToken
@@ -311,7 +349,7 @@ func (v *jwtVerifier) verify(token string) (identity, error) {
 	if kid == "" {
 		return identity{}, errInvalidToken
 	}
-	key, err := v.cache.key(kid)
+	key, err := v.cache.key(ctx, kid)
 	if err != nil {
 		return identity{}, err
 	}

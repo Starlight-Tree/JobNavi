@@ -1,10 +1,16 @@
 package main
 
 import (
+	"context"
+	"crypto/ecdsa"
+	"encoding/base64"
+	"encoding/json"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -314,5 +320,159 @@ func TestEmbeddingsAffectRelatedOrder(t *testing.T) {
 	}
 	if err := setEmbedding(ctx, app.pool, 1, "m", []float64{math.NaN()}); err == nil {
 		t.Error("NaN を受け付けました")
+	}
+}
+
+// jwksStub は、中身・失敗・待ちを変えられる JWKS の偽物。
+type jwksStub struct {
+	*httptest.Server
+	mu   sync.Mutex
+	doc  map[string]any
+	fail bool
+	hits int
+	wait func()
+}
+
+func newJWKSStub(t *testing.T) *jwksStub {
+	t.Helper()
+	k := &jwksStub{doc: map[string]any{"keys": []any{}}, wait: func() {}}
+	k.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		k.mu.Lock()
+		k.hits++
+		doc, fail, wait := k.doc, k.fail, k.wait
+		k.mu.Unlock()
+		wait()
+		if fail {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(doc)
+	}))
+	t.Cleanup(k.Close)
+	return k
+}
+
+// serve は、返す鍵を 1 つに入れ替える（kid が空なら、鍵なし）。
+func (k *jwksStub) serve(kid string, key *ecdsa.PrivateKey) {
+	keys := []any{}
+	if kid != "" {
+		b64 := base64.RawURLEncoding.EncodeToString
+		keys = append(keys, map[string]any{"kty": "EC", "crv": "P-256", "kid": kid,
+			"x": b64(key.X.FillBytes(make([]byte, 32))), "y": b64(key.Y.FillBytes(make([]byte, 32)))})
+	}
+	k.set(func() { k.doc = map[string]any{"keys": keys} })
+}
+
+func (k *jwksStub) set(change func()) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	change()
+}
+
+func (k *jwksStub) count() int {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.hits
+}
+
+// 鍵の入れ替え・期限・取り直しの間隔。正しいトークンの扱いは、JWKS の取り方を変えても変わらない。
+func TestJWKSKeyRotation(t *testing.T) {
+	stub := newJWKSStub(t)
+	app := newApp(t, func(m map[string]string) { m["AUTH_JWKS_URL"] = stub.URL })
+	app.addAuthUser("user_abcdefgh1")
+	oldKey, newKey := app.jwt.token(t, nil), app.jwt.sign(t, baseClaims(), "ES256", "es2", app.jwt.other)
+	cache := app.srv.jwt.cache
+	rewind := func(fetched, attempted time.Duration) {
+		cache.mu.Lock()
+		defer cache.mu.Unlock()
+		cache.fetchedAt, cache.attemptedAt = cache.fetchedAt.Add(-fetched), cache.attemptedAt.Add(-attempted)
+	}
+	expect := func(step, token string, status, hits int) {
+		t.Helper()
+		if got := app.get("/api/auth/me", bearerHeader(token)); got.Status != status || stub.count() != hits {
+			t.Errorf("%s: %d（期待 %d）・取得 %d 回（期待 %d 回）", step, got.Status, status, stub.count(), hits)
+		}
+	}
+	expect("鍵がまだ無い", oldKey, 401, 1)
+	stub.serve("es1", app.jwt.ec)
+	expect("鍵ができたら、すぐに使える", oldKey, 200, 2)
+	expect("期限までは、取り直さない", oldKey, 200, 2)
+	stub.serve("es2", app.jwt.other)
+	expect("入れ替えの直後も、期限までは前の鍵で通る", oldKey, 200, 2)
+	expect("取り直したばかりなら、新しい kid でも取り直さない", newKey, 401, 2)
+	rewind(0, 61*time.Second)
+	expect("間隔が空いたら、新しい kid で取り直す", newKey, 200, 3)
+	expect("入れ替わった前の鍵は、通らない", oldKey, 401, 3)
+	rewind(601*time.Second, 601*time.Second)
+	expect("期限が来たら、取り直す", newKey, 200, 4)
+	stub.set(func() { stub.fail = true })
+	rewind(601*time.Second, 601*time.Second)
+	expect("取り直しに失敗したら、前の鍵で続ける", newKey, 200, 5)
+	expect("失敗の直後は、取り直さず前の鍵で続ける", newKey, 200, 5)
+	expect("前の鍵に無い kid は、通らない", oldKey, 401, 5)
+}
+
+// 鍵を一度も取れていないとき: 同時に来た要求は 1 回の取得を一緒に待ち、失敗の直後は取りに行かずに 503 にする（1 件ずつ順に待たせない）。
+func TestJWKSFailureIsSharedAndNotRetriedAtOnce(t *testing.T) {
+	stub := newJWKSStub(t)
+	stub.set(func() { stub.fail, stub.wait = true, func() { time.Sleep(300 * time.Millisecond) } })
+	app := newApp(t, func(m map[string]string) { m["AUTH_JWKS_URL"] = stub.URL })
+	app.addAuthUser("user_abcdefgh1")
+	token := app.jwt.token(t, nil)
+	started := time.Now()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if got := app.get("/api/auth/me", bearerHeader(token)); got.Status != 503 {
+				t.Errorf("%d %s", got.Status, got.Body)
+			}
+		})
+	}
+	wg.Wait()
+	if took := time.Since(started); stub.count() != 1 || took > 1500*time.Millisecond {
+		t.Errorf("取得 %d 回・%v（期待は 1 回・約 0.3 秒）", stub.count(), took)
+	}
+	stub.serve("es1", app.jwt.ec)
+	stub.set(func() { stub.fail = false })
+	if got := app.get("/api/auth/me", bearerHeader(token)); got.Status != 503 || stub.count() != 1 {
+		t.Errorf("失敗の直後: %d・取得 %d 回", got.Status, stub.count())
+	}
+	cache := app.srv.jwt.cache
+	cache.mu.Lock()
+	cache.failedAt = cache.failedAt.Add(-jwksRetryGap)
+	cache.mu.Unlock()
+	if got := app.get("/api/auth/me", bearerHeader(token)); got.Status != 200 || stub.count() != 2 {
+		t.Errorf("少したてば取り直して、通る: %d・取得 %d 回", got.Status, stub.count())
+	}
+}
+
+// ほかの要求の取得を待つ間に、自分の期限が来た（相手が切断した）要求は、取得の終わりを待たずに 503 で終わる。
+func TestJWKSWaitStopsWithRequest(t *testing.T) {
+	stub := newJWKSStub(t)
+	stub.serve("es1", newJWTKit(t).ec)
+	arrived, release := make(chan struct{}), make(chan struct{})
+	stub.set(func() { stub.wait = func() { close(arrived); <-release } })
+	app := newApp(t, func(m map[string]string) { m["AUTH_JWKS_URL"] = stub.URL })
+	app.addAuthUser("user_abcdefgh1")
+	header := bearerHeader(app.jwt.token(t, nil))
+	first := make(chan resp, 1)
+	go func() { first <- app.get("/api/auth/me", header) }()
+	<-arrived
+	timer := time.AfterFunc(2*time.Second, func() { close(release) })
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	req := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil).WithContext(ctx)
+	req.Header.Set("Authorization", header["Authorization"])
+	rec := httptest.NewRecorder()
+	started := time.Now()
+	app.srv.ServeHTTP(rec, req)
+	if took := time.Since(started); rec.Code != 503 || took > time.Second {
+		t.Errorf("待つのをやめた要求: %d・%v", rec.Code, took)
+	}
+	if timer.Stop() {
+		close(release)
+	}
+	if got := <-first; got.Status != 200 {
+		t.Errorf("取得を始めた要求は、鍵が取れたら通る: %d %s", got.Status, got.Body)
 	}
 }
