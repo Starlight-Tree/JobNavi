@@ -295,13 +295,24 @@ func imagesMain(args []string, e env) int {
 		if err != nil {
 			return fail(err)
 		}
-		if err := linkRecruitImage(ctx, s.db, recruitID, imageID); err != nil {
+		tx, err := s.db.Begin(ctx)
+		if err != nil {
 			return fail(err)
 		}
-		if hasFlag(rest, "--hero") {
-			if _, err := s.db.Exec(ctx, "UPDATE recruit_images SET is_hero = (image_id = $1::uuid) WHERE recruit_id = $2", imageID, recruitID); err != nil {
+		defer func() { _ = tx.Rollback(ctx) }()
+		if err := linkRecruitImage(ctx, tx, recruitID, imageID); err != nil {
+			return fail(err)
+		}
+		if hasFlag(rest, "--hero") { // 先に全部外してから付ける（1 文で入れ替えると、行の順によって「ヒーローは 1 枚まで」の一意制約に当たる）
+			if _, err := tx.Exec(ctx, "UPDATE recruit_images SET is_hero = false WHERE recruit_id = $1 AND is_hero", recruitID); err != nil {
 				return fail(err)
 			}
+			if err := markHeroImage(ctx, tx, recruitID, imageID); err != nil {
+				return fail(err)
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return fail(err)
 		}
 		out(fmt.Sprintf("登録しました（公開中）: %s", imageID))
 	case "reject":

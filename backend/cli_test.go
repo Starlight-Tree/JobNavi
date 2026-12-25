@@ -419,3 +419,36 @@ func TestBackupAndRestoreRoundtrip(t *testing.T) {
 		t.Errorf("復旧した DB に migrate: %d %v\n%s", code, err, sink.String())
 	}
 }
+
+// すでにヒーローのある求人へ --hero で登録しても、ヒーローが入れ替わる。新しい行が、古いヒーローの行より先に読まれる並びでも、一意制約に当たらない。
+func TestImagesRegisterReplacesHero(t *testing.T) {
+	app := newApp(t)
+	e := testEnvMap(map[string]string{"DATABASE_URL": app.url, "STORAGE_BACKEND": "local", "STORAGE_LOCAL_DIR": app.media, "IMAGE_PUBLIC_BASE_URL": "/media"})
+	file := filepath.Join(t.TempDir(), "x.jpg")
+	if err := os.WriteFile(file, encodeJPEG(t, gradient(640, 480)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	register := func(extra ...string) (int, string) {
+		var code int
+		args := append([]string{"register", file, "--alt", "x", "--recruit-demo-key", "greenhouse-vine-grower"}, extra...)
+		out := captureStdout(t, func() { code = imagesMain(args, e) })
+		return code, out
+	}
+	const ofRecruit = " FROM recruit_images ri JOIN recruits r ON r.id = ri.recruit_id WHERE r.demo_key = 'greenhouse-vine-grower'"
+	app.exec("DELETE FROM recruit_images")
+	if code, out := register(); code != 0 {
+		t.Fatalf("1 枚目: %d %s", code, out)
+	}
+	app.exec("UPDATE recruit_images SET is_hero = true") // 行の実体は後ろへ移り、
+	app.exec("VACUUM recruit_images")                    // 空いた先頭に、次の行が入る
+	code, out := register("--hero")
+	if code != 0 {
+		t.Errorf("2 枚目を --hero で登録: %d %s", code, out)
+	}
+	if n := app.queryInt("SELECT count(*)" + ofRecruit); n != 2 {
+		t.Errorf("結ばれた画像: %d 枚", n)
+	}
+	if p := app.queryInt("SELECT ri.position" + ofRecruit + " AND ri.is_hero"); p != 1 {
+		t.Errorf("ヒーローは 2 枚目（position 1）のはず: %d", p)
+	}
+}
