@@ -47,7 +47,7 @@ docker compose up -d --build
 - UI: <http://localhost:3200>, API health check: <http://localhost:8200/health> (the routes are listed in [docs/development.md](docs/development.md); the FastAPI `/docs` page went away with the Go rewrite, see [docs/go-migration.md](docs/go-migration.md))
 - Stop: `docker compose down`. To delete the DB as well: `docker compose down -v`
 - Dummy accounts (local only): garden `hoshiniwa-garden@example.com`, password `star-garden-demo`, signing in at `/garden/login`. The dummy job seeker `hoshiniwa-user@example.com` has a password too, but the UI offers Google sign-in only. A Google account with the same verified email is linked to it on the first sign-in.
-- Google sign-in needs an OAuth client (type: Web) that you create in Google Cloud Console (it has no CLI or API), with the redirect URI `http://localhost:3200/api/auth/callback/google`. Then register the three values with `scripts/login-secrets.sh <Infisical project ID>` (it prompts for the client ID and secret without echoing them, generates `BETTER_AUTH_SECRET` once, and never overwrites it) and start with `infisical run --projectId <ID> --env dev -- docker compose up -d`. Without Infisical, put `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `BETTER_AUTH_SECRET` (32+ random characters, e.g. `openssl rand -base64 32`) in `.env` (not in Git) and run `docker compose up -d`. Run the `migrate` tool once before using the UI (migration 0004 adds the `auth_` tables); if the UI was used before that, restart the `frontend` container. Without the secrets the login page says Google sign-in is not configured. The secrets go to the UI container (Better Auth); the API gets none.
+- Google sign-in needs an OAuth client and three secrets; the steps are in [docs/development.md](docs/development.md) (in Japanese). Without them the login page says Google sign-in is not configured.
 - **Never change `BETTER_AUTH_SECRET` once it is set.** It encrypts the JWT signing key in `auth_jwks` and the Google tokens in `auth_account`. After a change everyone looks logged out and the UI log shows `Failed to decrypt private key`; recovering needs the `auth_jwks` rows deleted (ask first). Keep the secret together with the database backup (Infisical).
 
 Tests: `cd backend && TEST_DATABASE_URL=<Postgres URL> go test -tags nodynamic ./...` (Go 1.26 or later) and `cd frontend && npm ci && npm test && npm run build && npm run typecheck` (run on the host: `npm ci` inside the dev container's working tree would overwrite the host's `node_modules`). Without `TEST_DATABASE_URL`, the tests that need the DB are skipped.
@@ -63,6 +63,8 @@ The documents are written in Japanese.
 | [docs/ux-research.md](docs/ux-research.md) | Research on the job search screen and the design chosen |
 | [docs/image-gen-resources.md](docs/image-gen-resources.md) | Settings and verification record of the image generation job (prototype) |
 | [docs/access-separation.md](docs/access-separation.md) | Per-project separation of credentials and permissions (dev container volumes, MCP, Infisical, GCP) |
+| [docs/go-migration.md](docs/go-migration.md) | Scope of the Python-to-Go rewrite of the API and how equivalence was checked |
+| [docs/recommendation.md](docs/recommendation.md) | How related jobs and recommendations are ranked, and the limits |
 | [CLAUDE.md](CLAUDE.md) | Development conventions (for AI agents; each folder has one too) |
 
 ## About this repository

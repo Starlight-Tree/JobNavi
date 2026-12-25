@@ -119,7 +119,7 @@ docker compose run --rm seed-images seed-images --source-url https://<配信ド�
 
 ## Cloudflare R2 を使うとき
 
-開発では、開発用のバケット `hoshiniwa-images` を使っている（`r2.dev`＝Public Development URL を有効にしてある）。API トークン `hoshiniwa-images-rw` の値を `STORAGE_S3_*` に設定し、`STORAGE_BACKEND=s3`、`IMAGE_PUBLIC_BASE_URL` は `r2.dev` の URL にする。
+R2 で確かめるときは、開発用のバケット `hoshiniwa-images` を使う（既定の保存先はフォルダー。上の「設定」）。このバケットは `r2.dev`（Public Development URL）を有効にしてある。API トークン `hoshiniwa-images-rw` の値を `STORAGE_S3_*` に設定し、`STORAGE_BACKEND=s3`、`IMAGE_PUBLIC_BASE_URL` は `r2.dev` の URL にする。
 2026-11-01 に、R2 のオブジェクト 11 件が、公開 URL から 200・`image/jpeg`・`Cache-Control: immutable` で返ること、求人詳細（`/recruits/1`）の画像が `/_next/image` 経由で `r2.dev` から取得され、コンソールにエラーが無いことを確認した。
 DNS・独自ドメインは未設定。
 
@@ -128,17 +128,15 @@ DNS・独自ドメインは未設定。
 - **`r2.dev` は開発確認用で、本番では使わない。** URL はバケットごとの固定で、推測しにくいが秘密ではない。レート制限があり、キャッシュ制御（`Cache-Control` の統制・パージ）とアクセス制御（WAF・レート制限・ホットリンク対策）の設定ができない。
   本番は、独自ドメイン（同じアカウントの zone）＋CDN のキャッシュ設計（キャッシュ期間・取り下げ時のパージ）＋アクセス制御に切り替えてから公開する。切り替え時は `IMAGE_PUBLIC_BASE_URL` と Next.js の画像ドメインの許可（`remotePatterns`）を更新する。
   `r2.dev` の無効化は、`PUT /accounts/{account_id}/r2/buckets/hoshiniwa-images/domains/managed` に `{"enabled": false}`。
-- 作るもの（星庭ジョブ専用。ほかのプロジェクトのバケット・設定・認証情報は流用しない）: バケット 1 つ。公開設定にして、画像を公開 URL から読めるようにする。
-- 分離の記録: docunavi のヒーロー画像は、2026-11-02 の決定から、このバケット `hoshiniwa-images` の prefix `docunavi-hero/` に保存していた（[docs/image-gen-resources.md](image-gen-resources.md) の「保存先の決定」。実際の開始日は未確認）。2026-11-20 に、docunavi 専用のバケット `docunavi-hero` に分けた（報告。台帳 3.4）。
-  ホストは、`hoshiniwa-images` と、トークン `hoshiniwa-images-rw` を、星庭ジョブ専用に戻ったものとして扱う。旧バケットの `docunavi-hero/` にあった 8 件は削除済みで、`images/` は残っている。旧バケット内の存在しないオブジェクト（`docunavi-hero/_nonexistent_probe`）への HEAD は、docunavi の親トークン `docunavi-hero-parent` の鍵でも、旧バケット向けの write の一時キーでも 403 だった（報告。バケット自体への HEAD ではない。Put・Get・Delete・一覧は未試験。台帳 3.4）。
-  方針との関係は [access-separation.md](access-separation.md) の「分離済み（docunavi との R2。2026-11-20）」に記録した。トークン `hoshiniwa-images-rw` は、失効しないと、ユーザーが 2026-11-20 に決めた（台帳 3.4）。未確認: 版 5 が `hoshiniwa-images-rw` の鍵なら、その写しが docunavi 側の Secret に残り、R2 で有効なままの可能性がある。旧 `docunavi-hero/` の画像が、削除前に `r2.dev` の公開 URL で読めたかも未確認（台帳 3.4）。
+- 作るもの（JobNavi 専用。ほかのプロジェクトのバケット・設定・認証情報は流用しない）: バケット 1 つ。公開設定にして、画像を公開 URL から読めるようにする。
+- 分離の記録: docunavi のヒーロー画像は、2026-11-20 に専用のバケット `docunavi-hero` へ分けた（報告）。ホストは、`hoshiniwa-images` とトークン `hoshiniwa-images-rw` を、JobNavi 専用に戻ったものとして扱う。トークンは失効しない（2026-11-20 のユーザーの決定）。経緯と未確認は[台帳](image-gen-resources.md) 3.4、方針との関係は [access-separation.md](access-separation.md) の「分離済み」。
 - API トークン: R2 の **Object Read & Write** を、**そのバケットだけ**に絞って作る（Admin 権限は使わない）。作成直後にだけ表示される Secret Access Key は、会話・Git・ログ・スクリーンショットに出さず、環境変数かシークレット管理へ直接入れる。
 - 費用の見積もり条件（出典: Cloudflare 公式の料金ページ。等級 B）: Standard ストレージ 10 GB-月・Class A（書き込み・一覧）100 万回/月・Class B（読み取り）1000 万回/月が無料枠、超過分は $0.015/GB-月・Class A $4.50/百万回・Class B $0.36/百万回、**外向きの転送（egress）は無料**。現在の画像は約 10MB で、無料枠に収まる見込み。支払い方法の登録が要るかは、公式ページに記載がなく未確認。
 - 出典: <https://developers.cloudflare.com/r2/pricing/> / <https://developers.cloudflare.com/r2/buckets/public-buckets/> / <https://developers.cloudflare.com/r2/api/tokens/>
 
 ## 未実装・未確認
 
-- R2 実機での読み書き・公開 URL での配信（`r2.dev`）は確認済み（2026-11-01）。**未確認**: CDN のキャッシュ、独自ドメイン、WAF・レート制限（本番化のときに設定する）。S3 互換の部分の自動テストは、偽の S3（`storage_test.go`。署名は botocore と一致することを `s3sign_test.go` で確かめた）のまま。Go の API の保存先（`s3Storage`）は、2026-11-26 に開発バケットで put・get・一覧・delete が通ることを確かめた（[go-migration.md](go-migration.md)）。
+- **未確認**: CDN のキャッシュ、独自ドメイン、WAF・レート制限（本番化のときに設定する）。S3 互換の部分の自動テストは、偽の S3 のまま（`storage_test.go`。署名が botocore と一致することは `s3sign_test.go`）。確認済みなのは、R2 実機での読み書きと `r2.dev` での配信（2026-11-01）、Go の保存先（`s3Storage`）の put・get・一覧・delete（2026-11-26、開発バケット。[go-migration.md](go-migration.md)）。
 - 法人画像の画面と公開ページでの表示。
 - 食い違いの報告（`reconcile`）の定期実行（今は手で実行する報告だけ）。ストレージの保護・復旧の運用（R2 側）。
 - 画像のウイルス・不適切な内容の検査（形式・寸法・実データの検証だけ）。承認が無いので、公開後の取り下げ（運営の CLI）だけが安全弁になる。

@@ -65,6 +65,14 @@ docker compose run --rm migrate migrate --dry-run   # 事前検査だけ
 docker compose run --rm migrate                                   # 適用
 ```
 
+## Google でのログイン
+
+- Google でのログインには、Google Cloud Console で作る OAuth クライアント（種類: ウェブ。コマンドや API は無い）が要る。リダイレクト URI は `http://localhost:3200/api/auth/callback/google`。
+- そのあと、`scripts/login-secrets.sh <Infisical のプロジェクト ID>` で 3 つの値を登録する（クライアント ID とシークレットは、画面に出さずに入力する。`BETTER_AUTH_SECRET` はその場で 1 回だけ作り、作り直さない）。起動は `infisical run --projectId <プロジェクト ID> --env dev -- docker compose up -d`。
+- Infisical を使わないときは、`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`・`BETTER_AUTH_SECRET`（32 文字以上のランダムな値。例: `openssl rand -base64 32`）を `.env`（Git に入れない）に書き、`docker compose up -d` する。
+- 画面を使う前に `migrate`（マイグレーション 0004 が `auth_` の表を足す）を 1 回流す。先に画面を使ったときは、`frontend` コンテナを再起動する。
+- 値が無いときは、ログイン画面に「Google でのログインは、まだ設定されていません」と出る。シークレットは画面のコンテナ（Better Auth）が持ち、API には渡さない。
+
 ## 検索エンジン（任意）
 
 キーワード（`q`）の検索は、既定では Postgres（`LIKE`。0009 の正規化）です。Meilisearch に切り替えることもできます（2026-11-22 に足した。既定は使わない）。**Postgres が正で、Meilisearch は写し（索引）**です。
