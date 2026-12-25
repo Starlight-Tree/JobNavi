@@ -292,6 +292,7 @@ var demoImagesJSON []byte
 //   - 元のファイルは、マニフェストの sha256 と一致しなければ使わない（別の画像が別の求人に結ばれるのを防ぐ）
 //   - 求人は recruits.demo_key で先に探す。見つからなければ、画像も登録せずに知らせる
 //   - すでに結ばれている関連（園が変えた並び・ヒーロー）は、再実行で変えない
+//   - 園が先に画像を登録していて、マニフェストの位置が空いていなければ、最後の後ろに足す
 func (s *server) seedImages(ctx context.Context, dir, url string, out func(string)) (map[string]int, error) {
 	var manifest struct {
 		Images []demoImage `json:"images"`
@@ -351,7 +352,10 @@ func (s *server) seedImages(ctx context.Context, dir, url string, out func(strin
 			out(fmt.Sprintf("状態 %s の画像です（%s）。触りません", status, entry.DemoKey))
 			continue
 		}
-		tag, err := s.db.Exec(ctx, "INSERT INTO recruit_images (recruit_id, image_id, position) VALUES ($1, $2::uuid, $3) ON CONFLICT (recruit_id, image_id) DO NOTHING", recruitID, imageID, entry.Position)
+		tag, err := s.db.Exec(ctx,
+			"INSERT INTO recruit_images (recruit_id, image_id, position) "+
+				"SELECT $1::int, $2::uuid, CASE WHEN bool_or(position = $3::int) THEN MAX(position) + 1 ELSE $3::int END FROM recruit_images WHERE recruit_id = $1::int "+
+				"ON CONFLICT (recruit_id, image_id) DO NOTHING", recruitID, imageID, entry.Position)
 		if err != nil {
 			return nil, err
 		}

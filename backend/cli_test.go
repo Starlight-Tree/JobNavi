@@ -452,3 +452,30 @@ func TestImagesRegisterReplacesHero(t *testing.T) {
 		t.Errorf("ヒーローは 2 枚目（position 1）のはず: %d", p)
 	}
 }
+
+// 園が先に画像を登録した求人があっても、止まらずに残りの画像まで入れる。園の画像の並びは変えず、ダミーの画像はその後ろに足す。
+func TestSeedImagesAfterGardenUpload(t *testing.T) {
+	app := newApp(t)
+	e := testEnvMap(map[string]string{"DATABASE_URL": app.url, "DEMO_DATA": "allow", "STORAGE_BACKEND": "local", "STORAGE_LOCAL_DIR": app.media, "IMAGE_PUBLIC_BASE_URL": "/media"})
+	linked := app.queryInt("SELECT count(*) FROM recruit_images")
+	rid := app.queryInt("SELECT recruit_id FROM recruit_images GROUP BY recruit_id HAVING count(*) = 1 ORDER BY recruit_id LIMIT 1")
+	app.exec("DELETE FROM recruit_images") // seed のあと、seed-images の前の状態
+	app.exec("DELETE FROM images")
+	app.exec(`INSERT INTO images (id, storage_key, mime_type, byte_size, width, height, sha256, alt, origin, status, approved_at)
+		VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 'images/aaaaaaaa-0000-0000-0000-000000000001.png', 'image/png', 4, 300, 300, repeat('a', 64), '園の画像', 'uploaded', 'approved', now())`)
+	app.exec("INSERT INTO recruit_images (recruit_id, image_id, position) VALUES ($1, 'aaaaaaaa-0000-0000-0000-000000000001', 0)", rid)
+	var code int
+	out := captureStdout(t, func() { code = seedImagesMain([]string{"--source-dir", mediaSource}, e) })
+	if code != 0 || !strings.Contains(out, "registered=24、linked=24、kept=0、no_recruit=0") {
+		t.Errorf("seed-images: %d %s", code, out)
+	}
+	if n := app.queryInt("SELECT count(*) FROM recruit_images"); n != linked+1 {
+		t.Errorf("結ばれた画像: %d 件（期待 %d）", n, linked+1)
+	}
+	if p := app.queryInt("SELECT position FROM recruit_images WHERE image_id = 'aaaaaaaa-0000-0000-0000-000000000001'"); p != 0 {
+		t.Errorf("園の画像の並びが変わりました: %d", p)
+	}
+	if p := app.queryInt("SELECT position FROM recruit_images WHERE recruit_id = $1 AND image_id <> 'aaaaaaaa-0000-0000-0000-000000000001'", rid); p != 1 {
+		t.Errorf("ダミーの画像は、園の画像の後ろのはず: %d", p)
+	}
+}
