@@ -311,3 +311,28 @@ func TestReindexBuildsFromDatabase(t *testing.T) {
 		t.Errorf("前回の残り: %v", err)
 	}
 }
+
+// 呼び出し側の切断は、エンジンが止まったことにしない（ほかの利用者の検索を Postgres に切り替えない）。エンジンの遅れ（期限切れ）は、止まった扱いのまま。
+func TestSearchEngineCooldownIgnoresClientDisconnect(t *testing.T) {
+	arrived := make(chan struct{}, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body) // 本文を読み切ると、相手の切断が r.Context() に伝わる
+		arrived <- struct{}{}
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	engine := newSearchEngine(meiliConfig{URL: srv.URL, Timeout: 5 * time.Second}, func(string, ...any) {})
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { <-arrived; cancel() }()
+	if _, err := engine.searchIDs(ctx, "x"); err == nil {
+		t.Error("切断したのに、成功しました")
+	}
+	if engine.searchIDsDown() {
+		t.Error("切断しただけで、聞かない時間ができました")
+	}
+	ctx, cancel = context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := engine.searchIDs(ctx, "x"); err == nil || !engine.searchIDsDown() {
+		t.Errorf("応答が間に合わないときは、しばらく聞かないはず: %v", err)
+	}
+}

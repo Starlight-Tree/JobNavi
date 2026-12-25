@@ -140,7 +140,7 @@ func usableTerms(folded []string) bool {
 }
 
 // searchIDs は、畳んだ検索語（空白で区切る。すべての語を含む求人だけ）に合う求人の id を、関連度の順で返す。
-// 届かない・エラー・応答が不正なときは、engineCooldown の間、聞かずに errEngineUnavailable にする。
+// 届かない・エラー・応答が不正なときは、engineCooldown の間、聞かずに errEngineUnavailable にする（呼び出し側が切断しただけのときは除く）。
 func (e *searchEngine) searchIDs(ctx context.Context, query string) ([]int64, error) {
 	e.mu.Lock()
 	down := time.Now().Before(e.downUntil)
@@ -155,7 +155,7 @@ func (e *searchEngine) searchIDs(ctx context.Context, query string) ([]int64, er
 		return nil, engErr("検索エンジンが混み合っています") // 止まっているとは限らないので、聞かない時間は作らない
 	}
 	ids, err := e.search(ctx, query)
-	if err != nil && !errors.Is(err, errResultTooLarge) {
+	if err != nil && !errors.Is(err, errResultTooLarge) && !errors.Is(ctx.Err(), context.Canceled) {
 		e.mu.Lock()
 		e.downUntil = time.Now().Add(engineCooldown)
 		e.mu.Unlock()
