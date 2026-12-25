@@ -38,6 +38,7 @@ Go のテストは、テンプレートの DB を 1 つ作り（`db/schema.sql` 
 - `auth_test.go`・`garden_test.go`: JWT の検証（偽の JWKS）、プロフィール、閲覧記録と関連・おすすめ、園のログイン・試行制限・画像 API 一式・`/media`。
 - `storage_test.go`: 偽の S3（SigV4 の署名を、受け取ったヘッダーから作り直して照合する）。`s3sign_test.go`: botocore と同じ署名になること。
 - `cli_test.go`・`search_test.go`: migrate・seed・運営用の CLI・reconcile・バックアップと復旧（`pg_dump` 17 が要る）、偽の Meilisearch による検索・退避・索引の作り直し。
+- `hybrid_search_test.go`: 偽の Gemini によるハイブリッド検索・退避・埋め込みづくり。
 
 `TEST_DATABASE_URL`（Postgres 17）が無いと、DB を使うテスト（ほぼ全部）は飛ばされる。飛ばされたまま通っても、検証したことにならない（CI は、スキップが 1 件でもあれば落とす）。
 `go.sum` は `go mod tidy` で作り直す（直接編集しない）。依存を足すときは先に確認する。
@@ -73,9 +74,36 @@ docker compose run --rm migrate                                   # 適用
 - 画面を使う前に `migrate`（マイグレーション 0004 が `auth_` の表を足す）を 1 回流す。先に画面を使ったときは、`frontend` コンテナを再起動する。
 - 値が無いときは、ログイン画面に「Google でのログインは、まだ設定されていません」と出る。シークレットは画面のコンテナ（Better Auth）が持ち、API には渡さない。
 
+## ハイブリッド検索（任意）
+
+キーワード（`q`）の検索は、既定では Postgres の `LIKE`（0009 の正規化）です。`SEARCH_ENGINE=hybrid` にすると、**言葉の順位（BM25）**と**意味の近さ**を合わせて並べます（2026-12-26 に足した。既定は使わない）。検索のサーバーは増えません。
+
+```bash
+# 求人の埋め込みを作る（まだ無いものだけ。1 件につき Gemini API を 1 回）。件数だけ見るなら、末尾に embed-recruits --dry-run
+infisical run --projectId <ID> --env dev -- docker compose run --rm embed-recruits
+# api を、ハイブリッド検索で起動。戻すときは SEARCH_ENGINE を外して up -d api
+SEARCH_ENGINE=hybrid infisical run --projectId <ID> --env dev -- docker compose up -d api
+```
+
+- **仕組み:** 検索語の埋め込みを 1 本作り（`gemini-embedding-2`・768 次元）、1 本の SQL（`backend/hybrid_search.go` の `hybridSQL`）で 2 つの順位を合わせる。
+  - 候補: `LIKE` と同じ条件（すべての語を含む）に当たる求人の全部と、意味の近い求人。
+  - 言葉: BM25（k1 = 1.2・b = 0.75）。珍しい言葉を重く見て、長い文の有利と、同じ言葉の繰り返しを抑える。日本語は 2 文字ずつに区切って数える（読みの辞書は使わない）。職種名は 2 回分に数える。すべての語が入っている求人が 1 件も無いとき（文で探したときなど）だけ、一部の文字が合う求人にも順位を付け、意味の近い求人の並びに使う。
+  - 意味: 求人の埋め込み（`recruit_embeddings`。0006）とのコサイン類似度が、全求人の中央値より 0.04 以上高いものを、近い順に 10 件まで。
+  - 合わせ方: RRF（それぞれの 1/(60+順位) を足す）。両方で上位の求人が上に来る。
+  - 拡張（pgvector・pg_textsearch）は足さず、SQL で全件を計算する（表示中の 26 件で、言葉の順位は約 1 ミリ秒。2026-12-26 に使い捨ての DB で測った）。求人が数千件を超えたら、索引のある拡張に替える。
+  - 表示中か・条件・権限は、これまでどおり SQL が判定する。`/api/facets` も同じ候補を使う。
+- **0.04 の決め方:** 2026-12-26 に、本物のモデルで、`seed` の求人 26 件と検索語 14 個（合う求人がある語 8・無い語 6）の類似度を測って決めた。最も近い求人と中央値の差は、ある語のうち 7 語で 0.042〜0.088、無い語で 0.014〜0.036。残りの 1 語（「人と話すのが好き」0.034）は、無い語と区別が付かず、0 件になる。同じ 14 個で決めて確かめた値なので、ほかの語での当たり方は分からない。類似度そのものに固定の線を引かないのは、検索語によって水準が違い、関係のない語でも 0.6 前後になるため。
+- **`LIKE` に戻るとき:** 埋め込みを作れない（届かない・エラー・応答が不正・同時に 5 本目以降）、検索語の文字と数字が 1 つ以下。作れなかったあとは、10 秒間は聞かない。戻るかどうかは要求ごとに決まるので、その前後では、一覧のページどうしや、一覧と `/api/facets` の件数が食い違うことがある。
+- **API を呼ぶ回数:** 検索語 1 つにつき 1 回。直近の 500 語は api のメモリーに覚えておく（再起動で消える）。
+- **外に送るもの:** 検索語と、求人の文章（どちらも Gemini API へ）。無料キーでは、送った内容が Google の製品の改善に使われる。
+- **求人の文章を変えたら:** `embed-recruits --all` で作り直す（変わったかどうかは、自動では見ない。途中で失敗したら、`--all` を初めから流し直す）。求人を足したときは、`--all` なしで足した分だけ作る。
+- **関連・おすすめも変わる:** 埋め込みを入れると、その類似度も得点に入る（[recommendation.md](recommendation.md)）。
+- **設定（環境変数）:** `SEARCH_ENGINE=hybrid`、`GEMINI_API_KEY`（必須。無いと起動で止まる）。
+- **テスト:** 偽の Gemini（`backend/hybrid_search_test.go` の `fakeGemini`）で、並び・退避・呼ぶ回数・埋め込みづくりを確かめる。本物のモデルでの検索の質は、CI では確かめない。
+
 ## 検索エンジン（任意）
 
-キーワード（`q`）の検索は、既定では Postgres（`LIKE`。0009 の正規化）です。Meilisearch に切り替えることもできます（2026-11-22 に足した。既定は使わない）。**Postgres が正で、Meilisearch は写し（索引）**です。
+キーワード（`q`）の検索は、Meilisearch に切り替えることもできます（2026-11-22 に足した。既定は使わない）。**Postgres が正で、Meilisearch は写し（索引）**です。
 
 ```bash
 docker compose --profile search up -d meilisearch      # 検索エンジンを起動（backend-net の中だけ。ホストには公開しない）
@@ -94,7 +122,7 @@ SEARCH_ENGINE=meilisearch docker compose up -d api      # api を、エンジン
   - 流す時機: 求人を足す・変える・非表示にしたあと（`seed` のあとを含む）に流す。流し忘れても、非表示の求人は出ない（新しい求人が出ないだけ）。
 - **言語は日本語に固定:** 自動判定だと、漢字だけの語（「温室」）が中国語と判定され、0 件になった（2026-11-22、開発 DB の 26 件で確認）。
 - **Postgres との違い（同じ 26 件で比べた）:** Meilisearch は単語単位。1 文字の「室」は 0 件（Postgres は 5 件）。タイポ許容があり、「ガイト」が「ガイド」に当たる（Postgres は 0 件）。「おんしつ」→「温室」（読み）は、どちらも当たらない。それ以外の語（温室・ガイド・半角カナ・ひらがな・`(架空の住所)` など）は、件数が同じ。
-- **設定（環境変数）:** `SEARCH_ENGINE`（`postgres` / `meilisearch`。既定 `postgres`。別の値は起動で止まる）、`MEILI_URL`（`SEARCH_ENGINE=meilisearch` のとき必須。http(s) の URL）、`MEILI_API_KEY`（ASCII の印字できる文字だけ。違えば起動で止まる）、`MEILI_TIMEOUT_SECONDS`（既定 2、1〜30）。Compose では `MEILI_MASTER_KEY`（既定は開発用の値）を、`meilisearch` の鍵と、api・`search-index` の `MEILI_API_KEY` に渡す。`meilisearch` は profile: search なので、`.env` で常用するときは `COMPOSE_PROFILES=search` も要る。
+- **設定（環境変数）:** `SEARCH_ENGINE`（`postgres` / `hybrid` / `meilisearch`。既定 `postgres`。別の値は起動で止まる）、`MEILI_URL`（`SEARCH_ENGINE=meilisearch` のとき必須。http(s) の URL）、`MEILI_API_KEY`（ASCII の印字できる文字だけ。違えば起動で止まる）、`MEILI_TIMEOUT_SECONDS`（既定 2、1〜30）。Compose では `MEILI_MASTER_KEY`（既定は開発用の値）を、`meilisearch` の鍵と、api・`search-index` の `MEILI_API_KEY` に渡す。`meilisearch` は profile: search なので、`.env` で常用するときは `COMPOSE_PROFILES=search` も要る。
 - **本番:** 置き場は未決。永続ディスクと常駐が要り、Cloud Run のスケールゼロでは索引が消える。マスターキーは開発用の既定値（秘密ではない）とは別の値にし、API には検索だけのキーを渡す（`MEILI_API_KEY`）。
 - **テスト:** 偽のエンジン（`backend/search_test.go` の `fakeMeili`）で、呼び方・並び・退避・索引の作り直しを確かめる。本物のエンジンの検索の質は、CI では確かめない。
 

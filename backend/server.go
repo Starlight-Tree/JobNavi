@@ -222,6 +222,7 @@ type server struct {
 	cfg    config
 	db     *pgxpool.Pool
 	engine *searchEngine // SEARCH_ENGINE=meilisearch のときだけ
+	embed  *embedder     // SEARCH_ENGINE=hybrid のときだけ
 	jwt    *jwtVerifier  // AUTH_BASE_URL と AUTH_JWKS_URL があるときだけ
 	store  storage
 	// メールが無いときも同じだけ時間をかけるための、ダミーのハッシュ（起動時に 1 つ作る）
@@ -238,6 +239,9 @@ func newServer(cfg config, db *pgxpool.Pool, logf func(string, ...any)) (*server
 	s := &server{cfg: cfg, db: db, logf: logf, mux: http.NewServeMux(), store: st, dummyHash: hashPassword("dummy-password-for-timing")}
 	if cfg.Meili != nil {
 		s.engine = newSearchEngine(*cfg.Meili, logf)
+	}
+	if cfg.GeminiKey != "" {
+		s.embed = newEmbedder(cfg.GeminiKey)
 	}
 	if cfg.Auth != nil {
 		s.jwt = newJWTVerifier(*cfg.Auth, logf)

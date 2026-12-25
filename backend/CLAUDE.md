@@ -6,7 +6,7 @@ Go 1.26（`go.mod`）。標準ライブラリ + `pgx`（生の SQL。ORM・マ�
 
 ## ファイル
 
-[docs/go-migration.md](../docs/go-migration.md) の「構成」の表。1 つのバイナリ `api` が、引数なしか `serve` で API、ほかはサブコマンド（`migrate` `seed` `seed-images` `images` `search-index` `healthcheck`）。
+[docs/go-migration.md](../docs/go-migration.md) の「構成」の表。1 つのバイナリ `api` が、引数なしか `serve` で API、ほかはサブコマンド（`migrate` `seed` `seed-images` `images` `search-index` `embed-recruits` `healthcheck`）。
 
 ## 守ること
 

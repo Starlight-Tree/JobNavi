@@ -248,6 +248,7 @@ func TestConfigErrors(t *testing.T) {
 	bad := []map[string]string{
 		with("STORAGE_BACKEND", "gcs"), with("SEARCH_ENGINE", "solr"), with("SEARCH_ENGINE", "meilisearch"), with("SEARCH_ENGINE", "meilisearch", "MEILI_URL", "ftp://x"),
 		with("SEARCH_ENGINE", "meilisearch", "MEILI_URL", "http://m", "MEILI_API_KEY", "日本語"), with("SEARCH_ENGINE", "meilisearch", "MEILI_URL", "http://m", "MEILI_TIMEOUT_SECONDS", "0"),
+		with("SEARCH_ENGINE", "hybrid"), with("SEARCH_ENGINE", "hybrid", "GEMINI_API_KEY", " \n"), with("SEARCH_ENGINE", "hybrid", "GEMINI_API_KEY", "a\nb"),
 		with("GARDEN_LOGIN_MAX_FAILURES", "0"), with("GARDEN_LOGIN_MAX_FAILURES", "x"), with("GARDEN_LOGIN_WINDOW_MINUTES", "10081"), with("AUTH_BASE_URL", "ftp://x"), with("AUTH_JWKS_URL", "no-scheme"),
 		with("STORAGE_BACKEND", "s3"), with("STORAGE_BACKEND", "s3", "STORAGE_S3_ENDPOINT_URL", "https://e", "STORAGE_S3_BUCKET", "b", "STORAGE_S3_ACCESS_KEY_ID", "k"),
 		with("IMAGE_PUBLIC_BASE_URL", ""), with("IMAGE_MAX_UPLOAD_BYTES", "-1"),

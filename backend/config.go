@@ -57,8 +57,9 @@ type config struct {
 	GardenMaxFailures  int
 	GardenWindowMinute int
 
-	SearchEngine string // postgres / meilisearch
+	SearchEngine string // postgres / hybrid / meilisearch
 	Meili        *meiliConfig
+	GeminiKey    string // SEARCH_ENGINE=hybrid のときだけ（検索語の埋め込み）
 
 	MaxUploadBytes int64
 }
@@ -173,8 +174,16 @@ func loadConfig(e env) (config, error) {
 	if c.SearchEngine == "" {
 		c.SearchEngine = "postgres"
 	}
-	if c.SearchEngine != "postgres" && c.SearchEngine != "meilisearch" {
-		return c, errors.New("SEARCH_ENGINE は postgres か meilisearch にしてください")
+	if c.SearchEngine != "postgres" && c.SearchEngine != "hybrid" && c.SearchEngine != "meilisearch" {
+		return c, errors.New("SEARCH_ENGINE は postgres か hybrid か meilisearch にしてください")
+	}
+	if c.SearchEngine == "hybrid" {
+		if c.GeminiKey, err = e.headerValue("GEMINI_API_KEY"); err != nil {
+			return c, err
+		}
+		if c.GeminiKey == "" {
+			return c, errors.New("GEMINI_API_KEY が未設定です")
+		}
 	}
 	if c.SearchEngine == "meilisearch" {
 		if c.Meili, err = e.meili(); err != nil {
@@ -193,6 +202,17 @@ func loadConfig(e env) (config, error) {
 	return c, nil
 }
 
+// headerValue は、HTTP のヘッダーに入れる値。入れられない文字があれば、起動で止める（値は出さない）。
+func (e env) headerValue(name string) (string, error) {
+	v := strings.TrimSpace(e.str(name))
+	for _, r := range v {
+		if r < 0x20 || r > 0x7e {
+			return "", fmt.Errorf("%s に、ASCII の印字できる文字以外が入っています", name)
+		}
+	}
+	return v, nil
+}
+
 // meili は検索エンジンの設定（MEILI_URL が無ければ設定ミス）。キーは MEILI_API_KEY（無ければ空）。待ちは MEILI_TIMEOUT_SECONDS（既定 2）。
 func (e env) meili() (*meiliConfig, error) {
 	murl, err := e.httpURL("MEILI_URL")
@@ -202,11 +222,9 @@ func (e env) meili() (*meiliConfig, error) {
 	if murl == "" {
 		return nil, errors.New("MEILI_URL が未設定です")
 	}
-	key := strings.TrimSpace(e.str("MEILI_API_KEY"))
-	for _, r := range key { // HTTP のヘッダーに入れられない文字は、起動で止める（値は出さない）
-		if r < 0x20 || r > 0x7e {
-			return nil, errors.New("MEILI_API_KEY に、ASCII の印字できる文字以外が入っています")
-		}
+	key, err := e.headerValue("MEILI_API_KEY")
+	if err != nil {
+		return nil, err
 	}
 	secs, err := e.boundedInt("MEILI_TIMEOUT_SECONDS", defaultMeiliTimeoutSecs, 1, 30)
 	if err != nil {

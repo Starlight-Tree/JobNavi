@@ -48,10 +48,12 @@ func runCLI(args []string) int {
 		return imagesMain(args[1:], os.LookupEnv)
 	case "search-index":
 		return searchIndexMain(args[1:], os.LookupEnv)
+	case "embed-recruits":
+		return embedRecruitsMain(args[1:], os.LookupEnv)
 	case "healthcheck":
 		return healthcheckMain(os.LookupEnv)
 	}
-	fmt.Println("usage: api [serve | migrate | seed | seed-images | images | search-index | healthcheck] …")
+	fmt.Println("usage: api [serve | migrate | seed | seed-images | images | search-index | embed-recruits | healthcheck] …")
 	return 2
 }
 

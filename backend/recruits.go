@@ -3,8 +3,8 @@ package main
 // 求人の検索・詳細・条件ごとの件数・マスタ。backend/app/recruits.py と schemas.py の移植。
 // 検索の規則: 同じ種類の条件の中は OR（配列が重なれば一致）、種類の間は AND。キーワード（q）も AND。表示中の求人だけ。
 // キーワードは、空白（全角も）で区切った語がすべて、検索用の文字列（recruit_search.search_text）に含まれる求人（語の間は AND）。
-// 正規化（search_fold）は DB の関数 1 か所（0009）。SEARCH_ENGINE=meilisearch のときは、語が候補の id（関連度の順）に置き換わる。
-// エンジンに届かない・結果が多すぎるときは、LIKE で探す（Postgres が正）。
+// 正規化（search_fold）は DB の関数 1 か所（0009）。SEARCH_ENGINE=hybrid（hybrid_search.go）と
+// meilisearch（search_engine.go）のときは、語が候補の id（関連度の順）に置き換わる。候補を作れないときは、LIKE で探す（Postgres が正）。
 
 import (
 	"context"
@@ -203,7 +203,16 @@ func keywordTerms(q string) []string {
 	return terms
 }
 
-// engineIDs は、キーワードの候補の id（関連度の順）を、検索エンジンから引く。使わない設定・語が無い・エンジンを使えないときは (nil, false)。
+// candidateIDs は、キーワードの候補の id（関連度の順）。SEARCH_ENGINE=hybrid なら Postgres の中のハイブリッド検索、meilisearch なら検索エンジンから引く。
+// どちらも使わない設定・語が無い・候補を作れないときは (nil, false) で、呼び出し側は LIKE で探す。
+func (s *server) candidateIDs(ctx context.Context, q string) ([]int64, bool, error) {
+	if s.embed != nil {
+		return s.hybridIDs(ctx, q)
+	}
+	return s.engineIDs(ctx, q)
+}
+
+// engineIDs は、キーワードの候補の id を、検索エンジン（Meilisearch）から引く。使わない設定・語が無い・エンジンを使えないときは (nil, false)。
 // 語は、求人の側と同じ DB の関数 search_fold を通してから渡す。リクエストごとに 1 回だけ呼ぶ。エンジンの返事を待つ間は、DB の接続を持たない。
 func (s *server) engineIDs(ctx context.Context, q string) ([]int64, bool, error) {
 	terms := keywordTerms(q)
@@ -244,7 +253,7 @@ func (w *whereClause) bind(v any) string {
 }
 
 // buildWhere は検索の条件。skip に種類の名前を渡すと、その種類の条件は使わない（件数の数え方に使う。キーワードは、いつも使う）。
-// ids（検索エンジンの候補。空でもよい）があれば、キーワードは id で絞る（LIKE は使わない）。
+// ids（candidateIDs の候補。空でもよい）があれば、キーワードは id で絞る（LIKE は使わない）。
 func buildWhere(sel map[string][]int64, skip string, q string, ids []int64, hasIDs bool) whereClause {
 	var w whereClause
 	conds := []string{"s.is_displayed"}
@@ -352,7 +361,7 @@ func (s *server) facets(w http.ResponseWriter, r *http.Request) *httpError {
 	}
 	ctx, cancel := dbContext(r)
 	defer cancel()
-	ids, hasIDs, err := s.engineIDs(ctx, p.q)
+	ids, hasIDs, err := s.candidateIDs(ctx, p.q)
 	if err != nil {
 		return s.dbFailure(err)
 	}
@@ -398,12 +407,12 @@ func (s *server) searchRecruits(w http.ResponseWriter, r *http.Request) *httpErr
 	}
 	ctx, cancel := dbContext(r)
 	defer cancel()
-	ids, hasIDs, err := s.engineIDs(ctx, p.q)
+	ids, hasIDs, err := s.candidateIDs(ctx, p.q)
 	if err != nil {
 		return s.dbFailure(err)
 	}
 	where := buildWhere(p.sel, "", p.q, ids, hasIDs)
-	// エンジンの候補があるときは、関連度の順（候補の並び）。無いときは id の順
+	// 候補があるときは、関連度の順（候補の並び）。無いときは id の順
 	order := "s.id"
 	if hasIDs {
 		order = fmt.Sprintf("array_position(%s::int[], s.id)", where.idsRef)

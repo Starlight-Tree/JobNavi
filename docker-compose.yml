@@ -139,6 +139,26 @@ services:
       - backend-net
     restart: "no"
 
+  # 求人の埋め込み（意味の検索に使う）を作る。Gemini API を、求人 1 件につき 1 回呼ぶ（まだ無いものだけ）。docs/development.md の「ハイブリッド検索（任意）」
+  # GEMINI_API_KEY は Infisical（`infisical run … -- docker compose run --rm embed-recruits`）か .env（Git 管理外）で渡す
+  embed-recruits:
+    build: ./backend
+    container_name: jobnavi-embed-recruits
+    labels:
+      local.ui.group: "App-JobNavi"
+    profiles: ["tools"]
+    command: ["embed-recruits"]
+    environment:
+      DATABASE_URL: *database_url
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - frontend-net  # Gemini API へ出るため（backend-net は internal）
+      - backend-net
+    restart: "no"
+
   api:
     build: ./backend
     container_name: jobnavi-api
@@ -162,8 +182,10 @@ services:
       AUTH_BASE_URL: "${BETTER_AUTH_URL:-http://localhost:3200}"
       AUTH_JWKS_URL: "http://frontend:3000/api/auth/jwks"
       AUTH_AUDIENCE: "jobnavi"
-      # 検索エンジン（任意）。既定は Postgres の検索。meilisearch にすると、キーワード（q）の候補を Meilisearch から引く（届かない・結果が多すぎるときは Postgres に戻る）
+      # キーワード（q）の検索（任意）。既定は Postgres の LIKE。hybrid にすると、意味の近い求人も足す（GEMINI_API_KEY が要る。検索語が Gemini API に送られる）。
+      # meilisearch にすると、候補を Meilisearch から引く。どちらも、使えないときは LIKE に戻る
       SEARCH_ENGINE: "${SEARCH_ENGINE:-postgres}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       MEILI_URL: "http://meilisearch:7700"
       MEILI_API_KEY: "${MEILI_MASTER_KEY:-jobnavi-local-meili-key}"
     volumes:
@@ -246,7 +268,7 @@ services:
     restart: unless-stopped
 
 # frontend-net: frontend と api（frontend は npm ci と Google への通信で外へ出る）。
-# backend-net: db・meilisearch（profile: search）と、api・frontend・道具（migrate・seed・seed-images・search-index）。internal なので、db は外へ出られず、ホストからも届かない。
+# backend-net: db・meilisearch（profile: search）と、api・frontend・道具（migrate・seed・seed-images・search-index・embed-recruits）。internal なので、db は外へ出られず、ホストからも届かない。
 #   frontend が backend-net にいるのは、ログイン（Better Auth の auth_ の表）のため。2026-11-20 に、Next.js の公式の構成（認証を画面のサーバーの中に置く）を選んで、DB へ届くようにした。
 networks:
   frontend-net:

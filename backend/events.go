@@ -461,8 +461,8 @@ func (s *server) recommendations(w http.ResponseWriter, r *http.Request) *httpEr
 	return s.writeRanked(ctx, w, rk)
 }
 
-// setEmbedding は求人の埋め込みを入れる（あれば置き換える）。トランザクションは呼ぶ側が決める。値を入れる CLI・API は作っていない
-// （埋め込みを作るには実 API が要る。入れるときは、回数と費用を示して承認を得てから、別の道具で行う）。
+// setEmbedding は求人の埋め込みを入れる（あれば置き換える）。トランザクションは呼ぶ側が決める。呼ぶのは api embed-recruits（hybrid_search.go）
+// だけ（実 API を呼ぶので、流す前に、回数と費用を示して承認を得る）。
 // vector は、1 つ以上の有限の数。model は、1〜200 文字のモデルの名前（モデルが違うベクトルどうしは比べない）。求人が無ければ、外部キーのエラーになる。
 func setEmbedding(ctx context.Context, tx execer, recruitID int32, model string, vector []float64) error {
 	if n := utf8.RuneCountInString(model); n < 1 || n > 200 {
