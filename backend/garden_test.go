@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -499,5 +500,47 @@ func TestProfileImages(t *testing.T) {
 	}
 	if r := app.do(http.MethodDelete, pi+"/zz", a, nil); r.Status != 422 {
 		t.Errorf("不正な uuid: %d", r.Status)
+	}
+}
+
+// putHook は、最初の Put の直前に 1 回だけ before を呼ぶ（登録の途中に、別の登録が割り込んだ状態を作る）。before の中の Put は、そのまま通す。
+type putHook struct {
+	storage
+	called atomic.Bool
+	before func()
+}
+
+func (h *putHook) Put(ctx context.Context, key string, data []byte, contentType string) error {
+	if !h.called.Swap(true) {
+		h.before()
+	}
+	return h.storage.Put(ctx, key, data, contentType)
+}
+
+func TestProfileImageLimitHoldsWhenUploadsOverlap(t *testing.T) {
+	app := newApp(t)
+	a := loginOK(t, app, gardenEmail)
+	png := encodePNG(t, gradient(300, 300))
+	const logo = "/api/garden/profile-images?role=logo&alt="
+	for i := 1; i < maxProfileImages; i++ {
+		if r := app.upload(logo+"logo", a, "image/png", png); r.Status != 201 {
+			t.Fatalf("logo %d: %d %s", i, r.Status, r.Body)
+		}
+	}
+	files := countFiles(t, app.media)
+	// 枚数を確かめたあと、結ぶ前に、別の登録が最後の 1 枚を取る
+	app.srv.store = &putHook{storage: app.srv.store, before: func() {
+		if r := app.upload(logo+"first", a, "image/png", png); r.Status != 201 {
+			t.Errorf("割り込んだ登録: %d %s", r.Status, r.Body)
+		}
+	}}
+	if r := app.upload(logo+"late", a, "image/png", png); r.Status != 409 || !strings.Contains(r.Body, "種類ごとに 5 枚まで") {
+		t.Errorf("上限に届いた後の登録: %d %s", r.Status, r.Body)
+	}
+	if n := app.queryInt("SELECT count(*) FROM garden_images gi JOIN garden_accounts g ON g.id = gi.garden_account_id WHERE g.email = $1 AND gi.role = 'logo'", gardenEmail); n != maxProfileImages {
+		t.Errorf("logo の枚数 = %d", n)
+	}
+	if n := app.queryInt("SELECT count(*) FROM images WHERE alt = 'late' AND status <> 'deleted'"); n != 0 || countFiles(t, app.media) != files+1 {
+		t.Errorf("結べなかった画像が残りました: 行 %d・ファイル %d（前は %d）", n, countFiles(t, app.media), files)
 	}
 }

@@ -241,6 +241,10 @@ func tooManyImages() *httpError {
 	return newHTTPError(http.StatusConflict, fmt.Sprintf("1 つの求人に登録できる画像は %d 枚までです", maxImagesPerRecruit))
 }
 
+func tooManyProfileImages() *httpError {
+	return newHTTPError(http.StatusConflict, fmt.Sprintf("登録できる画像は、種類ごとに %d 枚までです", maxProfileImages))
+}
+
 // requiredQuery は必須のクエリ（無ければ 422 missing）。
 func requiredQuery(v *validation, r *http.Request, name string) (string, bool) {
 	raw, ok := lastValue(r.URL.Query(), name)
@@ -619,14 +623,24 @@ func (s *server) uploadProfileImage(w http.ResponseWriter, r *http.Request) *htt
 		return s.dbFailure(e)
 	}
 	if count >= maxProfileImages {
-		return newHTTPError(http.StatusConflict, fmt.Sprintf("登録できる画像は、種類ごとに %d 枚までです", maxProfileImages))
+		return tooManyProfileImages()
 	}
 	imageID, e := s.register(ctx, g, p, text)
 	if e != nil {
 		return e
 	}
+	// 登録している間に、同時の登録で上限に届くことがある。ロックを取り直して、もう一度数えてから結ぶ
+	var unusedKey *string
 	if e := s.inTx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT id FROM garden_accounts WHERE id = $1 FOR UPDATE", g.ID); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM garden_images WHERE garden_account_id = $1 AND role = $2", g.ID, role).Scan(&count); err != nil {
+			return err
+		}
+		if count >= maxProfileImages {
+			var err error
+			unusedKey, err = unlinkIfUnused(ctx, tx, imageID) // 補償: 結べなかった画像を、その場で消す
 			return err
 		}
 		_, err := tx.Exec(ctx,
@@ -635,6 +649,10 @@ func (s *server) uploadProfileImage(w http.ResponseWriter, r *http.Request) *htt
 		return err
 	}); e != nil {
 		return s.dbFailure(e)
+	}
+	if count >= maxProfileImages {
+		s.deleteObject(ctx, unusedKey)
+		return tooManyProfileImages()
 	}
 	b, err := s.scanImageBody(s.db.QueryRow(ctx,
 		"SELECT "+imageBodyCols+", gi.position, gi.role FROM garden_images gi "+
