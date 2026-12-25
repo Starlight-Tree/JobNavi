@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"image/draw"
 	"image/jpeg"
 	"image/png"
@@ -251,6 +252,95 @@ func thumbnailSize(w, h, edge int) (nw, nh int, ok bool) {
 	return x, y, true
 }
 
+// scaleSpan は、縮めたあとの 1 列（1 行）に混ぜる、入力の列（行）の範囲と重み。
+type scaleSpan struct {
+	first   int
+	weights []float64
+	inv     float64 // 重みの合計の逆数
+}
+
+// catmullRomSpans は、入力の sn 列（行）を dn 列（行）に縮めるときの重み。x/image の kernelScaler と同じ計算。
+// float64(…) は、積と和が 1 つの命令（FMA）にまとまって、CPU によって結果が変わるのを防ぐ（x/image と同じ）。
+func catmullRomSpans(dn, sn int) []scaleSpan {
+	kernel := xdraw.CatmullRom
+	scale := float64(sn) / float64(dn)
+	half, argScale := kernel.Support, 1.0
+	if scale > 1 {
+		half *= scale
+		argScale = 1 / scale
+	}
+	spans := make([]scaleSpan, dn)
+	for d := range spans {
+		center := float64((float64(d)+0.5)*scale) - 0.5
+		first, end := max(int(math.Floor(center-half)), 0), min(int(math.Ceil(center+half)), sn)
+		weights, total := make([]float64, end-first), 0.0
+		for i := range weights {
+			if t := math.Abs((center - float64(first+i)) * argScale); t < kernel.Support {
+				weights[i] = kernel.At(t)
+				total += weights[i]
+			}
+		}
+		spans[d] = scaleSpan{first, weights, 1 / total}
+	}
+	return spans
+}
+
+// scaleDown は、src の全体を dst の大きさに縮める。画素は xdraw.CatmullRom.Scale と同じ（TestScaleDownMatchesCatmullRom）。
+// xdraw は「出力の幅 × 入力の高さ × 32 バイト」の作業用バッファーを取り、大きい写真 1 枚で数百 MB になる。
+// ここでは、縦に混ぜるのに要る行だけを持つ（入力の行番号 % window の場所に、上書きしながら置く）。
+func scaleDown(dst *image.NRGBA, src image.Image) {
+	b := src.Bounds()
+	dw := dst.Bounds().Dx()
+	cols, rows := catmullRomSpans(dw, b.Dx()), catmullRomSpans(dst.Bounds().Dy(), b.Dy())
+	window := 0
+	for _, row := range rows {
+		window = max(window, len(row.weights))
+	}
+	line := image.NewRGBA64(image.Rect(0, 0, b.Dx(), 1))
+	in := make([][4]float64, b.Dx())        // 入力の 1 行
+	shrunk := make([][4]float64, window*dw) // 横に縮めた行
+	sum := make([][4]float64, dw)           // 縦に足し合わせた 1 行
+	next := 0                               // 次に横に縮める、入力の行
+	for y, row := range rows {
+		for ; next < row.first+len(row.weights); next++ {
+			draw.Draw(line, line.Bounds(), src, image.Pt(b.Min.X, b.Min.Y+next), draw.Src)
+			for x := range in {
+				c := line.RGBA64At(x, 0)
+				in[x] = [4]float64{float64(c.R), float64(c.G), float64(c.B), float64(c.A)}
+			}
+			out := shrunk[next%window*dw:][:dw]
+			for x, col := range cols {
+				var p [4]float64
+				for i, w := range col.weights {
+					addWeighted(&p, &in[col.first+i], w)
+				}
+				f := col.inv / 0xffff
+				out[x] = [4]float64{p[0] * f, p[1] * f, p[2] * f, p[3] * f}
+			}
+		}
+		clear(sum)
+		for i, w := range row.weights {
+			from := shrunk[(row.first+i)%window*dw:][:dw]
+			for x := range sum {
+				addWeighted(&sum[x], &from[x], w)
+			}
+		}
+		for x, p := range sum {
+			to16 := func(v float64) uint16 { // 色はアルファ（乗算済み）を超えない。0〜1 を 0〜0xffff に丸める
+				return uint16(min(max(int32(float64(0xffff*(min(v, p[3])*row.inv))+0.5), 0), 0xffff))
+			}
+			dst.SetRGBA64(x, y, color.RGBA64{R: to16(p[0]), G: to16(p[1]), B: to16(p[2]), A: to16(p[3])})
+		}
+	}
+}
+
+func addWeighted(sum, v *[4]float64, w float64) {
+	sum[0] += float64(v[0] * w)
+	sum[1] += float64(v[1] * w)
+	sum[2] += float64(v[2] * w)
+	sum[3] += float64(v[3] * w)
+}
+
 func decodeConfig(format string, raw []byte) (image.Config, error) {
 	switch format {
 	case "JPEG":
@@ -325,7 +415,7 @@ func processImage(raw []byte, maxBytes int64) (processed, error) {
 	var work *image.NRGBA
 	if nw, nh, ok := thumbnailSize(b.Dx(), b.Dy(), imgOutMaxEdge); ok {
 		work = image.NewNRGBA(image.Rect(0, 0, nw, nh))
-		xdraw.CatmullRom.Scale(work, work.Bounds(), src, b, xdraw.Src, nil)
+		scaleDown(work, src)
 	} else {
 		work = image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 		draw.Draw(work, work.Bounds(), src, b.Min, draw.Src)
