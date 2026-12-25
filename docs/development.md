@@ -119,7 +119,7 @@ SEARCH_ENGINE=meilisearch docker compose up -d api      # api を、エンジン
 
 ## CI
 
-[.github/workflows/ci.yml](../.github/workflows/ci.yml)。`main` への push と PR で、バックエンドのテスト（Postgres 17）、バックエンドのイメージのビルド、フロントエンドのテスト・ビルド・型検査、ワークフローの静的検査を行う。外部の API は呼ばず、デプロイは含まない。
+[.github/workflows/ci.yml](../.github/workflows/ci.yml)。`main` への push・PR・手動実行（`workflow_dispatch`）で、バックエンドのテスト（Postgres 17）、バックエンドのイメージのビルド、フロントエンドのテスト・ビルド・型検査、ワークフローの静的検査を行う。外部の API は呼ばず、デプロイは含まない。
 
 ## 秘密の検査
 

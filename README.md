@@ -44,7 +44,7 @@ docker compose run --rm seed-images   # dummy images
 docker compose up -d --build
 ```
 
-- UI: <http://localhost:3200>, API health check: <http://localhost:8200/health> (the routes are listed in [docs/development.md](docs/development.md); the FastAPI `/docs` page went away with the Go rewrite, see [docs/go-migration.md](docs/go-migration.md))
+- UI: <http://localhost:3200>, API health check: <http://localhost:8200/health> (the routes are defined in [backend/server.go](backend/server.go); the FastAPI `/docs` page went away with the Go rewrite, see [docs/go-migration.md](docs/go-migration.md))
 - Stop: `docker compose down`. To delete the DB as well: `docker compose down -v`
 - Dummy accounts (local only): garden `hoshiniwa-garden@example.com`, password `star-garden-demo`, signing in at `/garden/login`. The dummy job seeker `hoshiniwa-user@example.com` has a password too, but the UI offers Google sign-in only. A Google account with the same verified email is linked to it on the first sign-in.
 - Google sign-in needs an OAuth client and three secrets; the steps are in [docs/development.md](docs/development.md) (in Japanese). Without them the login page says Google sign-in is not configured.

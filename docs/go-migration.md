@@ -38,7 +38,7 @@ JobNavi の API（FastAPI + psycopg3）を Go に置き換えた記録。Go は 
 | `python -m app.images_cli list\|register\|reject\|reconcile\|formfile` | `api images list\|register\|reject\|reconcile\|formfile` |
 | `python -m app.search_index [--status]` | `api search-index [--status]` |
 | `uvicorn --reload`（ファイルを変えると反映） | 無い。`docker compose up -d --build api` |
-| `http://localhost:8200/docs`（FastAPI の自動文書） | 無い。`/health` だけ。経路の一覧は `docs/development.md` |
+| `http://localhost:8200/docs`（FastAPI の自動文書） | 無い。`/health` だけ。経路の定義は `backend/server.go` |
 | `pytest`（305 件） | `go test -tags nodynamic -race ./...`（`docs/development.md` の「テスト」） |
 
 ## 同じであることの確かめ方
@@ -70,7 +70,7 @@ JobNavi の API（FastAPI + psycopg3）を Go に置き換えた記録。Go は 
 ## 未確認
 
 - 速さ・メモリ（Python との比較）。測っていない。
-- 本番（JobNavi に本番環境があるかは、リポジトリから確認できない。`docs/development.md` を参照）。
+- 本番（JobNavi に本番環境があるかは、リポジトリから確認できない。`.github/workflows/` にあるのは `ci.yml` だけで、デプロイは含まない）。
 - 画像の見た目を、ブラウザーの画面で（求人詳細・園の画面）見ること。再エンコードの出力は、上の比較（並べた図）で確かめた。
 
 ## 戻し方

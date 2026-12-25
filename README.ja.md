@@ -44,7 +44,7 @@ docker compose run --rm seed-images   # ダミーの画像
 docker compose up -d --build
 ```
 
-- 画面: <http://localhost:3200>、API の死活確認: <http://localhost:8200/health>（経路の一覧は [docs/development.md](docs/development.md)。FastAPI の `/docs` は、Go への置き換えで無くなった。[docs/go-migration.md](docs/go-migration.md)）
+- 画面: <http://localhost:3200>、API の死活確認: <http://localhost:8200/health>（経路の定義は [backend/server.go](backend/server.go)。FastAPI の `/docs` は、Go への置き換えで無くなった。[docs/go-migration.md](docs/go-migration.md)）
 - 止める: `docker compose down`。DB ごと消すなら `docker compose down -v`
 - ダミーのアカウント（ローカル専用）: 園 `hoshiniwa-garden@example.com`、パスワード `star-garden-demo`、`/garden/login` から入ります。ダミーの求職者 `hoshiniwa-user@example.com` にもパスワードはありますが、画面は Google でのログインだけです。確認済みの同じメールアドレスの Google アカウントで、はじめてログインしたとき、このアカウントに結ばれます。
 - Google でのログインには、OAuth クライアントと 3 つの値の登録が要ります（手順は [docs/development.md](docs/development.md) の「Google でのログイン」）。無いときは、ログイン画面に「Google でのログインは、まだ設定されていません」と出ます。

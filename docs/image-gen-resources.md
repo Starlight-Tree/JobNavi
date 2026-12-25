@@ -65,7 +65,7 @@ Vertex AI で画像を生成する Cloud Run Job について、**何が・ど�
 ### 2.2 実行身分と費用の扱い（運用ルール）
 
 - 成功した実行の実行身分は、既定の Compute Engine サービスアカウント（`roles/editor` を持つ）。**VM は起動しておらず、VM の費用は発生しない**（報告）。ただし `editor` は広く、ジョブのコードの誤りや取り込んだ入力の指示で、他のリソースを変更・削除できてしまう。
-- 2026-11-02 に、専用のサービスアカウント `hero-image-job`（`roles/aiplatform.user` のみ）へ切り替えた。`aiplatform.user` だけで `generate_content`（`global`）が通るかは、実行するまで**未確認**。
+- 2026-11-02 に、専用のサービスアカウント `hero-image-job`（`roles/aiplatform.user` のみ）へ切り替えた。2026-12-19 の実行（3.5）は、`roles/aiplatform.user` だけを持つこのアカウントで、ログに生成の行を出した（報告）。呼び出し方式が `generate_content`（`global`）かは**未確認**（2 節）。
 - 出力先への書き込みは、IAM ではなく R2 の一時キー（`PutObject` / `HeadObject`、`docunavi-hero/`、15〜30 分）で行う。親トークンの Secret には、誰にも権限を付けない。
 - **1 回の `execute` の生成呼び出しの上限は `taskCount × (1 + maxRetries)`**（現在は 5 × 1 = 5 回）。実行の前に、題材・枚数・費用の扱いを示して承認を得る。`scripts/inspect-image-gen.sh` が、ジョブの設定から計算して表示する。
 - 実行の前に、出力の回収方法（保存先がコンテナ内だけではないこと）を確認する。確認できないうちは実行しない。失敗しても自動で再実行しない。
@@ -216,7 +216,7 @@ GCP のプロジェクトの組み替え（請求先の紐づけの上限 5 に�
 |---|---|---|---|
 | `71bb2c5` | 2026-10-31 | `jobs/image-gen/` の最初のコミット。モデル `gemini-3.1-flash-lite-image`、プロジェクトの既定 `imagen-app-2026`、場所の既定 `global`、縦横比 1:1、出力はコンテナ内のファイルだけ | **未確認**（成功した実行は 10-29 で、このコミットより前） |
 | `6c01342` | 2026-11-01 | 承認済みの `plan.json`（GCS）を読み、PNG を GCS へ書く版 | していない |
-| R2 版（現在の `jobs/image-gen/`） | 2026-11-02 | `6c01342` の GCS を、Cloudflare R2（S3 互換 API、`boto3`）に書き換えた版。偽の S3・偽の genai のテストが通る（実 API・実 R2・通信なし） | **デプロイ済みと読める（報告）**。現在のジョブ（`docunavi-hero-job`）は、この版だけが読む環境変数を使い、3.2 の実行で、旧バケット `hoshiniwa-images` への保存と回収を確認した（新バケット `docunavi-hero` では、ジョブでの保存と回収は未実施。3.4）。**ただし、ビルド元のコミットが無く**、デプロイしたイメージとこの版が同一かは、イメージ内の `/app/main.py` を読むまで未確認 |
+| R2 版（現在の `jobs/image-gen/`） | 2026-11-02 | `6c01342` の GCS を、Cloudflare R2（S3 互換 API、`boto3`）に書き換えた版。偽の S3・偽の genai のテストが通る（実 API・実 R2・通信なし） | **デプロイ済みと読める（報告）**。現在のジョブ（`image-generation-job`。イメージは `docunavi-hero-job`）は、この版だけが読む環境変数を使い、3.2 の実行で、旧バケット `hoshiniwa-images` への保存と回収を確認した（新バケット `docunavi-hero` では、2026-12-19 の実行のログに保存の行が出た〔報告〕。回収と、目での確認は未実施。3.5）。**ただし、ビルド元のコミットが無く**、デプロイしたイメージとこの版が同一かは、イメージ内の `/app/main.py` を読むまで未確認 |
 
 **保存先の決定（2026-11-02。2026-11-20 に、バケットを分離した。下の「保存先の分離」）:** R2 が正規で、GCS は使わない。既存バケット `hoshiniwa-images`、prefix `docunavi-hero/`、バケットロックなし、r2.dev は使わない。
 ジョブには親トークンを渡さず、親から署名した一時キー（書き込み用: `PutObject` + `HeadObject`、取得用: `GetObject` + `HeadObject`。どちらも `docunavi-hero/`、15〜30 分）だけを渡す。
@@ -244,7 +244,7 @@ IMAGEN_EXECUTION=image-generation-job-fjtcv scripts/inspect-image-gen.sh   # 実
 - Logging: `logging.logEntries.list`
 - Artifact Registry: `artifactregistry.dockerimages.get`（`--read-source` は、さらに `artifactregistry.repositories.downloadArtifacts`）
 
-ジョブが Vertex AI を呼ぶ側の権限（実行サービスアカウントの `aiplatform.user` など）は**未確認**。
+ジョブが Vertex AI を呼ぶ側の権限は、実行サービスアカウントの `roles/aiplatform.user`（2 節）。2026-12-19 の実行は、この役割だけで、ログに生成の行を出した（報告。3.5）。
 
 ## 6. 変更したときの完了条件
 
