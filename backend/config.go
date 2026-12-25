@@ -123,13 +123,15 @@ func loadConfig(e env) (config, error) {
 			name string
 			dst  *string
 		}{{"STORAGE_S3_ENDPOINT_URL", &c.S3.Endpoint}, {"STORAGE_S3_BUCKET", &c.S3.Bucket}, {"STORAGE_S3_ACCESS_KEY_ID", &c.S3.KeyID}, {"STORAGE_S3_SECRET_ACCESS_KEY", &c.S3.Secret}} {
-			if *f.dst = e.str(f.name); *f.dst == "" {
+			if *f.dst = strings.TrimSpace(e.str(f.name)); *f.dst == "" {
 				return c, fmt.Errorf("%s が未設定です", f.name)
 			}
 		}
-		if _, err := e.httpURL("STORAGE_S3_ENDPOINT_URL"); err != nil {
+		endpoint, err := e.httpURL("STORAGE_S3_ENDPOINT_URL")
+		if err != nil {
 			return c, err
 		}
+		c.S3.Endpoint = endpoint
 	}
 	c.StorageDir = e.str("STORAGE_LOCAL_DIR")
 	if c.StorageDir == "" {

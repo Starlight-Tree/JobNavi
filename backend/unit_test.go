@@ -264,6 +264,16 @@ func TestConfigErrors(t *testing.T) {
 	if cfg, _ := loadConfig(testEnvMap(with("STORAGE_BACKEND", "s3", "STORAGE_S3_ENDPOINT_URL", "https://e", "STORAGE_S3_BUCKET", "b", "STORAGE_S3_ACCESS_KEY_ID", "k", "STORAGE_S3_SECRET_ACCESS_KEY", "s", "IMAGE_PUBLIC_BASE_URL", "https://cdn.example/"))); cfg.PublicBaseURL != "https://cdn.example" {
 		t.Errorf("公開 URL の末尾の / を除いていません: %q", cfg.PublicBaseURL)
 	}
+	// 秘密の置き場から渡る値の前後の改行・空白は除いて使う（除かないと、起動は通るのに、画像の保存が全部失敗する）
+	s3 := func(endpoint, bucket, keyID, secret string) map[string]string {
+		return with("STORAGE_BACKEND", "s3", "STORAGE_S3_ENDPOINT_URL", endpoint, "STORAGE_S3_BUCKET", bucket, "STORAGE_S3_ACCESS_KEY_ID", keyID, "STORAGE_S3_SECRET_ACCESS_KEY", secret, "IMAGE_PUBLIC_BASE_URL", "https://cdn.example")
+	}
+	if cfg, err := loadConfig(testEnvMap(s3("https://e.example\n", " b\n", "k\n", "s\r\n"))); err != nil || cfg.S3 != (s3Config{Endpoint: "https://e.example", Bucket: "b", KeyID: "k", Secret: "s"}) {
+		t.Errorf("S3 の設定の前後の空白を除いていません: %q %v", cfg.S3, err)
+	}
+	if _, err := loadConfig(testEnvMap(s3("https://e.example", "\n", "k", "s"))); err == nil {
+		t.Error("空白だけのバケット名が通りました")
+	}
 }
 
 // ---- 画像 ----
