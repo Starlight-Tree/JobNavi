@@ -4,6 +4,7 @@ package main
 //   - 構文の誤り: {"type":"json_invalid","loc":["body",位置],"msg":"JSON decode error","input":{},"ctx":{"error":"…"}}。
 //     位置と文は、Python の json（C の scanner）と同じになるよう、同じ規則で走査する（pyJSONError）
 //   - 本文が空: {"type":"missing","loc":["body"],"msg":"Field required","input":null}
+//   - 大きすぎる（maxJSONBody を超える）: 413（旧 Python には上限が無かった）。認証・Content-Type の検査より先
 //   - 入れ子が深すぎる: 400（FastAPI は、json.loads の RecursionError を 400 にする）
 //   - 検査（フィールド）は、認証のあと（FastAPI は、構文 → 依存（認証）→ 検査の順）
 
@@ -24,15 +25,22 @@ type jsonBody struct {
 	nonJS bool // Content-Type が JSON でない（FastAPI は、本文を文字列のまま扱う）
 }
 
+// maxJSONBody は、JSON の本文の上限（バイト）。いちばん大きい正しい本文は、園のログイン（全部エスケープで書いて約 3 KB）。
+// 画像の登録は別の経路で読む（readUpload。上限は IMAGE_MAX_UPLOAD_BYTES）。
+const maxJSONBody = 64 << 10
+
 // maxJSONDepth は、配列・オブジェクトの入れ子の上限。encoding/json の上限と同じ（旧 Python も、ほぼ同じ深さで RecursionError になる）。
 // 走査は再帰なので、上限が無いと、`[` を並べただけの本文でスタックがあふれ、プロセスごと落ちる（recover では救えない）。
 const maxJSONDepth = 10000
 
-// readJSONBody は、本文を読み、JSON として解析する。構文の誤りは 422（json_invalid）、UTF-8 でない本文・入れ子が深すぎる本文は 400。
+// readJSONBody は、本文を読み、JSON として解析する。上限を超える本文は 413、構文の誤りは 422（json_invalid）、UTF-8 でない本文・入れ子が深すぎる本文は 400。
 func readJSONBody(r *http.Request) (jsonBody, *httpError) {
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxJSONBody+1))
 	if err != nil {
 		return jsonBody{}, newHTTPError(http.StatusBadRequest, "There was an error parsing the body")
+	}
+	if len(raw) > maxJSONBody {
+		return jsonBody{}, newHTTPError(http.StatusRequestEntityTooLarge, "送る内容が大きすぎます")
 	}
 	var b jsonBody
 	b.raw = string(raw)
