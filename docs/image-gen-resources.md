@@ -43,9 +43,7 @@ Vertex AI で画像を生成する Cloud Run Job について、**何が・ど�
 | タスク数・再試行（成功した実行） | `taskCount: 2`、`maxRetries: 1` | 報告 |
 | タスク数・再試行（現在） | `taskCount: 5`、`maxRetries: 0`、並列数は未設定（既定） | 報告（2026-11-02。2026-12-19 に、移した先のジョブでも同じ値〔タイムアウトは 300 秒〕を `describe` で見た）。変更の日時と操作は未確認 |
 | 環境変数・Secret（現在） | 名前: `GOOGLE_CLOUD_PROJECT`、`GOOGLE_CLOUD_LOCATION`、`R2_BUCKET`、`R2_ACCOUNT_ID`、`R2_TEMP_CREDENTIALS`。うち `R2_TEMP_CREDENTIALS` は Secret `r2-docunavi-hero-write-temp`（版 `latest`）への参照。`PLAN_JSON` と `PLAN_SHA256` はジョブの定義に無く、実行時に `--update-env-vars` で渡す。値は、`GOOGLE_CLOUD_PROJECT` が `genai-shared-2026`、`GOOGLE_CLOUD_LOCATION` が `global`、`R2_BUCKET` が `docunavi-hero` | 報告（2026-12-19 の `describe`。3.5。秘密の値は出していない）。`R2_BUCKET` の変更の経緯は 3.4 |
-| Secret Manager（移した先。`genai-shared-2026`） | 2026-12-19 に 3 つを作り直し、元の有効な版を写した。`r2-docunavi-hero-parent` は版 1（元の版 6）だけ enabled。`r2-docunavi-hero-read-temp` は版 1（元の版 2）だけ enabled。`r2-docunavi-hero-write-temp` は、版 1（元の版 4。期限切れ）が destroyed、版 2（3.5 の実行の前に足した TTL 20 分の一時キー）が enabled で `latest`。Secret の IAM は、write-temp の `secretAccessor` が `hero-image-job@genai-shared-2026` だけで、parent・read-temp は空 | 報告（2026-12-19。`gcloud secrets versions list`・`gcloud secrets get-iam-policy`）。生の出力は未受領 |
-| Secret Manager（親トークン用。元の `imagen-app-2026`） | Secret `r2-docunavi-hero-parent`。版 1〜5 は disabled、版 6 だけが enabled。版 6 は、docunavi 専用のトークン `docunavi-hero-parent`（範囲はバケット `docunavi-hero` だけ）の鍵として入れた。経緯・根拠・未確認は 3.3・3.4 | 報告（2026-11-20。3.3・3.4）。生の出力は未受領 |
-| Secret Manager（書き込み用の一時キー。元の `imagen-app-2026`） | Secret `r2-docunavi-hero-write-temp`。版 1〜3 は破棄済み、enabled なのは版 4 だけ（破棄していない。TTL 900 秒で期限切れ）。経緯は 3.4 | 報告（2026-11-20。3.4）。生の出力は未受領 |
+| Secret Manager（移した先。`genai-shared-2026`） | 2026-12-19 に 3 つを作り直し、元の有効な版を写した。`r2-docunavi-hero-parent` は版 1（元の版 6）だけ enabled。`r2-docunavi-hero-read-temp` は版 1（元の版 2）だけ enabled。`r2-docunavi-hero-write-temp` は、版 1（元の版 4。期限切れ）が destroyed、版 2（3.5 の実行の前に足した TTL 20 分の一時キー）が enabled で `latest`。Secret の IAM は、write-temp の `secretAccessor` が `hero-image-job@genai-shared-2026` だけで、parent・read-temp は空。元の版の記録は 3.3・3.4 | 報告（2026-12-19。`gcloud secrets versions list`・`gcloud secrets get-iam-policy`）。生の出力は未受領 |
 | 出力先・回収 | **Cloudflare R2**（バケット `docunavi-hero`、prefix `docunavi-hero/<資料 ID>/<plan ハッシュ先頭 16 文字>.png`。名前は `.png` だが中身は JPEG の場合がある）。書き込みは `If-None-Match: *` で、既存は上書きしない。回収は、読み取り専用の一時キーで取り出す（3.2）。バケットの分離の経緯は 3.4 | 旧バケット `hoshiniwa-images` への保存と回収は、3.2 の実行で確認。分離後（`docunavi-hero`）は、2026-12-19 の実行のログに保存の行が出た（報告。3.5）。回収と、目での確認は未実施。生のログは未受領 |
 | ジョブの現在の最新の版（generation） | 1（`genai-shared-2026`。作り直したため 1 から）。元の `imagen-app-2026` では 13（2026-11-20 の報告。3.4） | 報告（2026-12-19 の `describe`） |
 | 成功したイメージが Artifact Registry に残っているか | **未確認**。`imagen-app-2026` の Artifact Registry にあったが、2026-12-19 にプロジェクトごと削除した（`genai-shared-2026` へ写したのは `docunavi-hero-job` だけ）。2027-01-18 ごろまでにプロジェクトを戻せば、残っている可能性がある（7 節） | 掃除のルールで消えていないか（`scripts/inspect-image-gen.sh` の出力の「5. Artifact Registry にイメージが残っているか」）。2026-12-19 からは、プロジェクトを戻さないと確かめられない |
@@ -115,7 +113,7 @@ Vertex AI で画像を生成する Cloud Run Job について、**何が・ど�
 
 **版 6 の鍵:** docunavi 専用に新しく作った Account API token `docunavi-hero-parent`。作成日 2026-11-20、権限は Object Read & Write、作成時の範囲はバケット `hoshiniwa-images` だけ（同じ日のうちに `docunavi-hero` だけに変更した。3.4）、期限 2027-05-20（6 か月）、IP 制限なし。
 報告では、作成画面に prefix の制限は無かった。当時（範囲が `hoshiniwa-images` のとき）は、設定上、親の鍵でバケット全体を読み書き・削除できると読めたが、試したのは、確認用の 1 件（`docunavi-hero/` 内）の DeleteObject（204）だけだった。その後、範囲を専用バケット `docunavi-hero` に変えたので、JobNavi の画像には及ばないと読める（根拠は、旧バケット内の存在しないオブジェクトへの HEAD〔バケット自体への HEAD ではない〕が親の鍵でも 403 だったこと。Put・Get・Delete・一覧は未試験。3.4）。
-版 6 がこのトークンの鍵だとする根拠は、作成直後の画面から値を表示せずに版 6 として入れたことと、版 5 との access_key_id の違い（比較だけで、値は見ていない）。access_key_id が違うことだけでは、新トークンの鍵の証明にならない。Cloudflare 側のトークン ID との突き合わせは未（下の未確認）。
+版 6 がこのトークンの鍵だとする根拠は、作成直後の画面から値を表示せずに版 6 として入れたことと、版 5 との access_key_id の違い（比較だけで、値は見ていない）。access_key_id が違うことだけでは、新トークンの鍵の証明にならない。Cloudflare 側のトークン ID との突き合わせは未（3.4 の未確認）。
 
 | 項目 | 結果 |
 |---|---|
@@ -125,12 +123,7 @@ Vertex AI で画像を生成する Cloud Run Job について、**何が・ど�
 | 後片付け | 確認用に置いた 1 件だけを、親の鍵で DeleteObject（204）。HeadObject は 404 で、残っていない。確認用のスクリプトも削除した（リポジトリの `scripts/probe-r2-temp-credentials.py` と同じものかは、報告から分からない）。旧バケットにあった test 2 件との関係は、3.4 の未確認 |
 | 版 5 | 2026-11-01 16:27 UTC に作られた（2026-11-02 の記録は「版なし」で、食い違う。理由は未確認）。版 6 とは別の鍵で、R2 では有効だった。持ち主は**推定**で `hoshiniwa-images-rw`（Cloudflare 側の ID と未突合）。Secret 自体への IAM 付与は無かった（プロジェクト全体の権限による読み取りと、アクセスログは未確認）。2026-11-20 に、Secret Manager 上で無効化した（`gcloud secrets versions enable` で戻せる）。R2 側のトークンの失効ではなく、版 5 の鍵が今も R2 で有効かは未確認。Secret Manager 上で有効なのは版 6 だけ |
 
-**未確認:**
-- 版 6 の access_key_id と、Cloudflare 側のトークン ID の文字列の突き合わせ（ホストは、動作で、範囲の変更に鍵が追従したことを確認したと報告した。3.4）。版 5 の持ち主（`hoshiniwa-images-rw` は推定）。版 5 の鍵が今も R2 で有効か（午後は有効。いまは再確認していない。Secret の無効化だけで、トークンは失効していない）。版 1〜4 は disabled と報告されたが、いつ・誰が無効化したか、中身が何かは未確認（3.4）。
-- 版 5 が `hoshiniwa-images-rw` の鍵なら、その写しが Secret Manager の版 5 に入っている。R2 側のトークンは失効しておらず、鍵が有効なままの可能性がある（未確認。`enable` で戻せる）。トークンの失効（再発行）は、しないと、ユーザーが 2026-11-20 に決めた（3.4 の決定 1。版 5 の破棄の扱いも同じ項）。
-- docunavi 側の画像ジョブ（3.2 手順 1 の署名）が、版 6 の親を使うこと。
-- 分離後の新バケットでの、画像生成の通し実行（3.4）。
-- 生の出力は未受領（8 節）。
+未確認は、3.4 の「未確認」にまとめた。生の出力は未受領（8 節）。
 
 ### 3.4 バケットの分離と、Job の環境変数の変更（報告 2026-11-20）
 
@@ -185,7 +178,7 @@ Ready=True は、`latest`（版 4）が破棄されていないことの表示�
 - 旧バケットの 8 件を削除する前に、その画像が `r2.dev` の公開 URL で読めたか。旧バケットは `r2.dev` が有効（`docs/image-storage.md`）なので、読めた可能性がある。削除前に確認しておらず、今は確かめられない。3.2 の「本番に表示された」が、旧バケットの URL に依存していたか: ホストの回答では、docunavi のコード（`app/hero_images` の `import_images`）は、承認した画像を `docunavi-documents` の `hero/` に入れ直し、`hoshiniwa-images` を参照しないので、依存していないはずという。ただし、コードを読んだ結果で、表示された URL を実際に見たわけではない。
 - 写し（`docunavi-documents` の `hero/`）の内容が、削除した 6 枚と同じか（大きさの一致だけ。3.2 の画像との照合は、上の「変更の内容」）。旧バケットにあった test 2 件（位置の未確認は、上の「変更の内容」）: ホストが置いたものではなく（ホストは旧バケットへ何も置いていないと回答）、由来は不明。3.3 の確認で置いた 1 件は、削除して HEAD 404 と報告されている。3.3 の確認の時点のトークンの範囲は `hoshiniwa-images` だけだったので、3.3 の Put の対象は旧バケットだったと推定できるが、「ホストは旧バケットへ何も置いていない」とは食い違う可能性がある（この回答が、3.4 の検証だけを指すのか、全期間を指すのかは未確認。突き合わせは未）。
 - 版 6 とトークン ID の文字列の突き合わせは未。ホストは、動作で確認したと報告した（生の出力は未受領）: トークンの範囲を変える前、版 6 の鍵は旧バケットで有効だった。変えた後は、新バケットで 200、旧バケットで 403 になった。ホストは、範囲の変更に鍵の動作が追従したので、版 6 はこのトークンの鍵と見てよいと判断した。
-- 版 5 の持ち主（`hoshiniwa-images-rw` は推定）。版 5 の鍵が今も R2 で有効か（午後は有効。再確認していない）。決定 1 のとおり、トークンは失効しないので、版 5 が `hoshiniwa-images-rw` の鍵なら、R2 では有効なまま残ると推定する。版 5 の破棄の扱いも、決定 1。親の Secret の版 1〜5 は disabled、版 6 だけ enabled（報告）。版 1〜4 の無効化の経緯は未確認。
+- 版 5 の持ち主（`hoshiniwa-images-rw` は推定）。版 5 の鍵が今も R2 で有効か（午後は有効。再確認していない）。決定 1 のとおり、トークンは失効しないので、版 5 が `hoshiniwa-images-rw` の鍵なら、R2 では有効なまま残ると推定する。版 5 の破棄の扱いも、決定 1。親の Secret の版 1〜5 は disabled、版 6 だけ enabled（報告）。版 1〜4 は、中身が何かと、いつ・誰が無効化したかが未確認。版 5 が `hoshiniwa-images-rw` の鍵なら、その写しが Secret Manager の版 5 に入っている。
 - Secret `r2-docunavi-hero-write-temp` の版 1・2 の破棄の生の出力（未受領）。版 1・2 が enabled のままだった理由は、ホストの記録に無い。
 - 生の出力: ホストの回答では、渡せるのは、HTTP 状態の行（検証スクリプトの出力）だけで、依頼文の事実の一覧にあるもので全部。分離後の画像生成の実行の出力は無い。`docs/image-gen-evidence/` に置けるものは無く、6 節の条件 7 は未了のまま。
 
@@ -218,12 +211,11 @@ GCP のプロジェクトの組み替え（請求先の紐づけの上限 5 に�
 | `6c01342` | 2026-11-01 | 承認済みの `plan.json`（GCS）を読み、PNG を GCS へ書く版 | していない |
 | R2 版（現在の `jobs/image-gen/`） | 2026-11-02 | `6c01342` の GCS を、Cloudflare R2（S3 互換 API、`boto3`）に書き換えた版。偽の S3・偽の genai のテストが通る（実 API・実 R2・通信なし） | **デプロイ済みと読める（報告）**。現在のジョブ（`image-generation-job`。イメージは `docunavi-hero-job`）は、この版だけが読む環境変数を使い、3.2 の実行で、旧バケット `hoshiniwa-images` への保存と回収を確認した（新バケット `docunavi-hero` では、2026-12-19 の実行のログに保存の行が出た〔報告〕。回収と、目での確認は未実施。3.5）。**ただし、ビルド元のコミットが無く**、デプロイしたイメージとこの版が同一かは、イメージ内の `/app/main.py` を読むまで未確認 |
 
-**保存先の決定（2026-11-02。2026-11-20 に、バケットを分離した。下の「保存先の分離」）:** R2 が正規で、GCS は使わない。既存バケット `hoshiniwa-images`、prefix `docunavi-hero/`、バケットロックなし、r2.dev は使わない。
+**保存先の決定（2026-11-02。バケットと親の鍵は、下の「保存先の分離」で替えた）:** R2 が正規で、GCS は使わない。既存バケット `hoshiniwa-images`、prefix `docunavi-hero/`、バケットロックなし、r2.dev は使わない。
 ジョブには親トークンを渡さず、親から署名した一時キー（書き込み用: `PutObject` + `HeadObject`、取得用: `GetObject` + `HeadObject`。どちらも `docunavi-hero/`、15〜30 分）だけを渡す。
-（2026-11-02 の決定時点の記述）親は、既存の Account API token `hoshiniwa-images-rw`（`hoshiniwa-images` のみ、期限 2027-04-27。画面の表示との違いは、3.4 の決定 1）。**既存トークンなので、作業後に削除はできない**（同じキーを使う JobNavi の画像の保存が止まる）。漏えいの疑いがあるときは、このトークンを再発行（roll）し、`STORAGE_S3_*` も差し替える。2026-11-20 以降、親の鍵が漏れたときは、`docunavi-hero-parent` を再発行して Secret に新しい版を足す手順になる（手順は未整備。3.3）。
-2026-11-20 の報告で、親の鍵は Secret の版 6（docunavi 専用の新しいトークン `docunavi-hero-parent`）に替わり、版 5 は無効化された（3.3）。上の「親は `hoshiniwa-images-rw`」は 2026-11-02 の決定時点の記述で、版 5 の持ち主は推定（未確認）。`hoshiniwa-images-rw` は、バケットの分離で JobNavi 専用に戻ったと、ホストは扱う（版 5 の件が未確認。3.4）。このトークンは、失効しないと、ユーザーが 2026-11-20 に決めた（3.4）。
+親は、既存の Account API token `hoshiniwa-images-rw`（`hoshiniwa-images` のみ、期限 2027-04-27。画面の表示との違いは、3.4 の決定 1）。**既存トークンなので、作業後に削除はできない**（同じキーを使う JobNavi の画像の保存が止まる）。漏えいの疑いがあるときは、このトークンを再発行（roll）し、`STORAGE_S3_*` も差し替える。
 
-**保存先の分離（2026-11-20。報告）:** 保存先のバケットを、専用の `docunavi-hero` に分けた（prefix `docunavi-hero/` は同じ）。2026-11-02 の決定（既存バケット `hoshiniwa-images`）は、この日までの記録として残す。親トークン `docunavi-hero-parent` の範囲も、`docunavi-hero` だけにした。ホストは、`hoshiniwa-images` と `hoshiniwa-images-rw` を、JobNavi 専用に戻ったものとして扱う（新バケットのバケットロックは未確認。作成時に設定せず、画面でも確認していない。詳細は 3.4）。
+**保存先の分離（2026-11-20。報告）:** 保存先を、専用のバケット `docunavi-hero` に分けた（prefix は同じ）。親の鍵も、専用のトークン `docunavi-hero-parent` に替えた。経緯と未確認は 3.3・3.4。親の鍵が漏れたときは、`docunavi-hero-parent` を再発行して Secret に新しい版を足す（手順は未整備）。
 
 成功した実行（2026-10-29）は `71bb2c5` より前で、イメージ名（`imagen-fast-job`）もこのリポジトリのパスと一致しない。したがって、リポジトリのコードは**成功したイメージの元のコードとは限らない**。既存ジョブを `6c01342` で上書きしない。
 

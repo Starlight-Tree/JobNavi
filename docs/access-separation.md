@@ -58,20 +58,24 @@ docker volume create devcontainer-shared-project-manager   # 他のプロジェ�
 
 | 資源 | このプロジェクト専用 | 状態 |
 |---|---|---|
-| GCP プロジェクト | 組織 `dev-cloud`（975415902896）の下。フォルダー `JobNavi`: `jobnavi-app-2026`（実行用。OAuth の同意画面とクライアントもここ。開発用で、公開状態は「テスト」。公開するときは、同意画面の状態がプロジェクトごとなので、本番用のプロジェクトを別に作る）、`jobnavi-ops`（運用用）。フォルダー `GenAI`: `genai-shared-2026`（全アプリ共通の生成 AI。課金あり。2026-12-19 から、画像生成のジョブもここに置く。[台帳](image-gen-resources.md) 1 節・3.5） | 作成済み（2026-11-20）。`jobnavi-app-2026` に Secret・サービスアカウントは無く、`jobnavi-ops` にあるのは `jobnavi-viewer` だけ。`genai-shared-2026` に API キー `jobnavi-images`（`generativelanguage` だけに制限）。2026-12-19 から、画像生成の Cloud Run Job・実行アカウント・Secret 3 つもある（台帳 2 節・3.5）。旧 `hoshiniwa-job-app`・`hoshiniwa-job-ops` は 2026-11-20 に削除した（空で、Gemini の呼び出しは直近 14 日で 0 件。`gcloud projects undelete` で戻せる 30 日は、2026-12-20 に過ぎた）。フォルダーを作るために付けた組織の `roles/resourcemanager.folderAdmin` は、2026-11-20 に取り外した |
+| GCP プロジェクト `jobnavi-app-2026`（実行用） | フォルダー `JobNavi`。OAuth の同意画面とクライアントもここ。開発用で、公開状態は「テスト」。公開するときは、同意画面の状態がプロジェクトごとなので、本番用のプロジェクトを別に作る | 作成済み（2026-11-20）。Secret・サービスアカウントは無い |
+| GCP プロジェクト `jobnavi-ops`（運用用） | フォルダー `JobNavi` | 作成済み（2026-11-20）。あるのは `jobnavi-viewer` だけ |
+| GCP プロジェクト `genai-shared-2026`（全アプリ共通の生成 AI） | 専用ではない。フォルダー `GenAI`。課金あり。2026-12-19 から、画像生成のジョブもここに置く（[台帳](image-gen-resources.md) 1 節・3.5） | 作成済み（2026-11-20）。API キー `jobnavi-images`（`generativelanguage` だけに制限）がある。2026-12-19 から、画像生成の Cloud Run Job・実行アカウント・Secret 3 つもある（台帳 2 節・3.5） |
 | GCP の閲覧専用サービスアカウント | `jobnavi-viewer@jobnavi-ops`（なりすまし。`CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT`） | 作成済み（2026-11-20。`jobnavi-app-2026` に閲覧の 4 ロール、本人に `serviceAccountTokenCreator`。キーは作っていない）。なりすましの実機での動作は未確認（IAM の反映に数分） |
 | Infisical のプロジェクト | `jobnavi`（使うのは環境 `dev`）、`jobnavi-github-app`（環境 `prod`。GitHub App の鍵だけ） | `jobnavi`: 作成済み（2026-11-20。コンテナのユーザーのログインで `infisical sm projects create`。ID `5851ffe9-3b94-40d0-8ac1-b9ea0e8708cb`、スラッグ `jobnavi-lk3q`。環境は dev・staging・prod が既定で付いた。報告。作成時の出力）。`jobnavi-github-app`: **未作成** |
 | Infisical のマシン ID | **作らない**（2026-11-20 の決定）。エージェントに読ませる値が必要になったら、`jobnavi` とは別の Infisical プロジェクトに置き、そのプロジェクトだけの Viewer にする（Viewer はプロジェクト全体で、環境・パスでは絞れない）。ログインの 3 つの値は `jobnavi` に残し、ホストの人間のログインだけが読む | 無料プランの上限は、人間とマシン ID を合わせて 5 つ（公式の資料どうしで食い違う点あり。未確認） |
 | GitHub App | `jobnavi-agent-actions`（`JobNavi` だけにインストール。`Actions: write`、`Metadata: read`） | **未作成** |
 | アプリの秘密（R2 の `STORAGE_S3_*` など） | 今は Git 管理外の `.env`。Infisical の `jobnavi` への移行は未実施 | ログインの 3 つ（`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`・`BETTER_AUTH_SECRET`）だけは、2026-11-20 に `jobnavi` の `dev` へ登録した（`scripts/login-secrets.sh`。報告。名前と文字数だけ確認。値は見ていない） |
 
+GCP の 3 つのプロジェクトは、組織 `dev-cloud`（975415902896）の下にあります。旧 `hoshiniwa-job-app`・`hoshiniwa-job-ops` は 2026-11-20 に削除しました（空で、Gemini の呼び出しは直近 14 日で 0 件。`gcloud projects undelete` で戻せる 30 日は、2026-12-20 に過ぎた）。フォルダーを作るために付けた組織の `roles/resourcemanager.folderAdmin` は、2026-11-20 に取り外しました。
+
 ## 分離済み（docunavi との R2。2026-11-20）
 
 - **docunavi のヒーロー画像用の R2: 2026-11-20 に、専用のバケット `docunavi-hero` に分離した（報告。[台帳](image-gen-resources.md) 3.4）。** 2026-11-02 の決定から、この日まで（実際の開始日は未確認。親の鍵の版 5 の作成は 11-01）は、JobNavi のバケット `hoshiniwa-images` の prefix `docunavi-hero/` を共用していた。
-  - 今: バケットの共用は、解消した（報告）。docunavi の親トークン `docunavi-hero-parent` の範囲は、`docunavi-hero` だけ（Object Read & Write、期限 2027-05-20）。旧バケット内の存在しないオブジェクト（`docunavi-hero/_nonexistent_probe`）への HEAD は、親の鍵でも、旧バケット向けの write の一時キーでも 403 だった（報告。バケット自体への HEAD ではない。Put・Get・Delete・一覧は未試験。台帳 3.4）。方針 5（権限を絞る）の例外は、docunavi 側の親トークンの範囲については解消したと読めるが、版 5 の件（台帳 3.4 の未確認）が分かるまで、言い切れない。ホストは、`hoshiniwa-images` とトークン `hoshiniwa-images-rw` を、JobNavi 専用に戻ったものとして扱う。
+  - 今: バケットの共用は、解消した（報告）。docunavi の親トークン `docunavi-hero-parent` の範囲は、`docunavi-hero` だけ（Object Read & Write、期限 2027-05-20）。旧バケットの中への HEAD は 403 だった（報告。範囲と条件は台帳 3.4）。方針 5（権限を絞る）の例外は、docunavi 側の親トークンの範囲については解消したと読めるが、版 5 の件（台帳 3.4 の未確認）が分かるまで、言い切れない。ホストは、`hoshiniwa-images` とトークン `hoshiniwa-images-rw` を、JobNavi 専用に戻ったものとして扱う。
   - 方針 1（資格情報を再利用しない）の例外が解消したかは、版 5 の件が分かるまで確認できない（台帳 3.4 の未確認）。「解消した」とは書かない。
   - 影響: `docunavi-hero-parent` の再発行は、docunavi 側の Secret に及ぶ（確認できた範囲。ほかの利用者の有無は未確認）。`hoshiniwa-images-rw` の再発行は、JobNavi の `STORAGE_S3_*` に及ぶ。版 5 が `hoshiniwa-images-rw` の鍵なら、その写しも使えなくなる（未確認）。
-  - 見直し: 期限の前。先に来るのは `hoshiniwa-images-rw`（画面の表示が 2027-04-28、台帳の記録が 2027-04-27。時差の可能性があるが、理由は未確認。確かめるまで台帳の値は変えない）、次が `docunavi-hero-parent`（2027-05-20）。
+  - 見直し: 期限の前。先に来るのは `hoshiniwa-images-rw`（2027-04-27。画面の表示との違いは、台帳 3.4 の決定 1）、次が `docunavi-hero-parent`（2027-05-20）。
   - 決定（`hoshiniwa-images-rw` は失効しない）・経緯・未確認は、[台帳](image-gen-resources.md) 3.4。
 
 ## Infisical の権限と資格情報（公式文書で確認。2026-11-20）

@@ -124,7 +124,7 @@ R2 で確かめるときは、開発用のバケット `hoshiniwa-images` を使
 DNS・独自ドメインは未設定。
 
 - 必要なもの: Cloudflare のアカウント（R2 を有効にした状態）。独自ドメインを使うなら、**同じアカウントに zone として登録されたドメイン**（公開バケットの独自ドメインの条件）。
-  独自ドメインが無い間の開発では、バケットの Public Development URL（`r2.dev`。レート制限があり、開発用。本番に使わない）を使える。
+  独自ドメインが無い間の開発では、バケットの Public Development URL（`r2.dev`）を使える（注意は次の項）。
 - **`r2.dev` は開発確認用で、本番では使わない。** URL はバケットごとの固定で、推測しにくいが秘密ではない。レート制限があり、キャッシュ制御（`Cache-Control` の統制・パージ）とアクセス制御（WAF・レート制限・ホットリンク対策）の設定ができない。
   本番は、独自ドメイン（同じアカウントの zone）＋CDN のキャッシュ設計（キャッシュ期間・取り下げ時のパージ）＋アクセス制御に切り替えてから公開する。切り替え時は `IMAGE_PUBLIC_BASE_URL` と Next.js の画像ドメインの許可（`remotePatterns`）を更新する。
   `r2.dev` の無効化は、`PUT /accounts/{account_id}/r2/buckets/hoshiniwa-images/domains/managed` に `{"enabled": false}`。
