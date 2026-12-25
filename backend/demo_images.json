@@ -216,6 +216,60 @@
    "alt": "講師が、長い机で、参加者たちに花束の作り方を見せているイメージ（職種名からの演出）",
    "position": 0,
    "hero": true
+  },
+  {
+   "demo_key": "mist-tree-pruner-hero",
+   "recruit_demo_key": "mist-tree-pruner",
+   "file": "mist-tree-pruner.jpg",
+   "sha256": "612bb79ca5f738b298f3a24cf96a39ab14c267c935146a4433522a939c15137b",
+   "alt": "剪定士が、霧のかかった温室の林で、長い柄のはさみで枝を切っているイメージ（職種名からの演出）",
+   "position": 0,
+   "hero": true
+  },
+  {
+   "demo_key": "hydroponic-shelf-manager-hero",
+   "recruit_demo_key": "hydroponic-shelf-manager",
+   "file": "hydroponic-shelf-manager.jpg",
+   "sha256": "7745d6f7e0199d5f9816a12248763ebfe0f9159b9569b9e06069993e1f6fad52",
+   "alt": "管理員が、水耕棚から抜いた葉物の白い根を確かめているイメージ（職種名からの演出）",
+   "position": 0,
+   "hero": true
+  },
+  {
+   "demo_key": "soil-nutrient-analyst-hero",
+   "recruit_demo_key": "soil-nutrient-analyst",
+   "file": "soil-nutrient-analyst.jpg",
+   "sha256": "1ac23dbbdc652db4dea254b68fe26ae1cd77db7bf75370e7f03ebf3b4f048773",
+   "alt": "分析員が、土と培養液の試験管に、スポイトで液を垂らしているイメージ（職種名からの演出）",
+   "position": 0,
+   "hero": true
+  },
+  {
+   "demo_key": "rare-species-conservator-hero",
+   "recruit_demo_key": "rare-species-conservator",
+   "file": "rare-species-conservator.jpg",
+   "sha256": "a209edcf0d7453299452655b94663e32b0551ccca97e0d0db7704d32b50cd18a",
+   "alt": "保全担当が、ガラスの覆いを持ち上げて、希少な花を筆で手入れしているイメージ（職種名からの演出）",
+   "position": 0,
+   "hero": true
+  },
+  {
+   "demo_key": "guide-desk-staff-hero",
+   "recruit_demo_key": "guide-desk-staff",
+   "file": "guide-desk-staff.jpg",
+   "sha256": "42385c86b402d9698a9ad90fb5f06a540b6f5861e4902db93ff7acd79c024231",
+   "alt": "案内所の係が、来園者に、園内の道を指して教えているイメージ（職種名からの演出）",
+   "position": 0,
+   "hero": true
+  },
+  {
+   "demo_key": "seasonal-event-planner-hero",
+   "recruit_demo_key": "seasonal-event-planner",
+   "file": "seasonal-event-planner.jpg",
+   "sha256": "a9921529ca1b95d72c12a75d951a342ff51d58fa63c25c226a950ed0c155fdac",
+   "alt": "企画担当が、季節の花と紅葉を広げた机で、催しの模型に小さな提灯を飾っているイメージ（職種名からの演出）",
+   "position": 0,
+   "hero": true
   }
  ]
 }

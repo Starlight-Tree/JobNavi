@@ -226,7 +226,7 @@ func TestSeedImagesIsIdempotent(t *testing.T) {
 	var code int
 	before := app.queryInt("SELECT count(*) FROM images")
 	out := captureStdout(t, func() { code = seedImagesMain([]string{"--source-dir", mediaSource}, e) })
-	if code != 0 || !strings.Contains(out, "registered=0、linked=0、kept=24、no_recruit=0") || app.queryInt("SELECT count(*) FROM images") != before {
+	if code != 0 || !strings.Contains(out, "registered=0、linked=0、kept=30、no_recruit=0") || app.queryInt("SELECT count(*) FROM images") != before {
 		t.Errorf("2 回目は何も増えないはず: %d %s", code, out)
 	}
 	// すでに登録済みの画像は、元のファイルを読まない
@@ -469,7 +469,7 @@ func TestSeedImagesAfterGardenUpload(t *testing.T) {
 	app.exec("INSERT INTO recruit_images (recruit_id, image_id, position) VALUES ($1, 'aaaaaaaa-0000-0000-0000-000000000001', 0)", rid)
 	var code int
 	out := captureStdout(t, func() { code = seedImagesMain([]string{"--source-dir", mediaSource}, e) })
-	if code != 0 || !strings.Contains(out, "registered=2、linked=2、kept=22、no_recruit=0") {
+	if code != 0 || !strings.Contains(out, "registered=2、linked=2、kept=28、no_recruit=0") {
 		t.Errorf("seed-images: %d %s", code, out)
 	}
 	if n := app.queryInt("SELECT count(*) FROM recruit_images"); n != linked+1 {
