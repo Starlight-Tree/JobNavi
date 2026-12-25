@@ -1,6 +1,6 @@
-# 開発コンテナから Docker を触るための、星庭ジョブ専用のソケットプロキシ。
+# 開発コンテナから Docker を触るための、JobNavi 専用のソケットプロキシ。
 # 開発コンテナにはホストのソケットを渡さず、このプロキシ（TCP）だけに DOCKER_HOST で接続させる。
-# Docunavi の docunavi-docker-proxy と同じ方式（wollomatic/socket-proxy）で、書き込みは星庭ジョブの 3 つのコンテナの
+# Docunavi の docunavi-docker-proxy と同じ方式（wollomatic/socket-proxy）で、書き込みは JobNavi の 3 つのコンテナの
 # start / stop / restart だけを許す。Docunavi のプロキシとは別のコンテナ・別のネットワークにしてある（互いの許可を広げないため）。
 #
 # 起動はホストで行う（devcontainer.json の initializeCommand が実行する。手動なら次）:

@@ -1,7 +1,7 @@
 // ログイン（Better Auth。Google だけ）。画面のサーバー（Next.js）の中で動く。docunavi と同じ Better Auth 1.7.18 を、Next.js の公式の組み込み方で使う。
 //   - ブラウザーからの /api/auth/* は、app/api/auth/[...all]/route.ts が受ける（Google への行き来・Cookie・JWKS）。
 //   - ログイン中の人の確認は、サーバー側で auth.api を直接呼ぶ（session.ts）。API（FastAPI）へは、JWT（15 分・ES256）を Bearer で渡し、API は JWKS で検証するだけ。
-//   - 利用者の表は auth_ 付きの名前（星庭ジョブの `users` は求職者のプロフィール。ここは「だれか」だけを持つ。migrations/0004_better_auth.sql）。
+//   - 利用者の表は auth_ 付きの名前（JobNavi の `users` は求職者のプロフィール。ここは「だれか」だけを持つ。migrations/0004_better_auth.sql）。
 // 設定が足りないとき（Google の OAuth クライアントをまだ作っていない、など）は getAuth() が null を返し、画面は「まだ設定されていません」と出す。値は環境変数だけで受ける。
 import { betterAuth } from 'better-auth';
 import { nextCookies } from 'better-auth/next-js';

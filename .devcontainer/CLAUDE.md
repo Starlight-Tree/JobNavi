@@ -10,7 +10,7 @@ Compose ベース。`devcontainer.json` が、`../docker-compose.yml`（アプ�
 - **資格情報は、プロジェクト専用のボリュームに置く**（`jobnavi-claude-config`・`-infisical-config`・`-gcloud-config`・`-playwright-browsers`。他のプロジェクトと共有しない）。
   別のプロジェクトのボリューム名・マシン ID・サービスアカウントを、ここに足さない。方針と作成の手順は [docs/access-separation.md](../docs/access-separation.md)。
 - **MCP は `register-mcp.sh` が user スコープへ「無ければ登録」する**（登録に資格情報は入れない）。足す・変えるときは、必要な権限を先に示して承認を得る。
-  gcloud の日常の ID は、閲覧専用のなりすまし（`CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT`。設定済みで、そのサービスアカウントは未作成。状態は `access-separation.md`）。
+  gcloud の日常の ID は、閲覧専用のなりすまし（`CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT`。設定済みで、そのサービスアカウントは作成済み〔2026-11-20〕。なりすましの実機での動作は未確認。状態は `access-separation.md`）。
   書き込みは、既定では実行せず、コマンドを提示してユーザーに実行してもらう。ユーザーが明示して実行を頼んだときだけ、コマンドごとに示して承認を得てから実行する（フックの `ask` の趣旨）。
 - **`initializeCommand` はホストで実行される。** `devcontainer.json` を書き換えると、ホスト側の動作が変わる。変更は差分を示して承認を得る。
 - **`.devcontainer/`・`.git/hooks/`・`.git/config`・`.claude/`（`handoff/` を除く）は、コンテナの中からは読み取り専用。** ホストの git・Claude Code・`initializeCommand` が承認なしに読むファイルを、中から書き換えられないようにするため。変更はホストで行う（中では `git config`・`git push -u`・「常に許可」の保存も失敗する）。範囲は `docker-compose.yml` の `dev` のコメント。

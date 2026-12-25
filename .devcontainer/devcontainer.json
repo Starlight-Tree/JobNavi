@@ -9,7 +9,7 @@
 	"remoteUser": "vscode",
 	// ウィンドウを閉じると、まとめて止める（down ではない。コンテナも pg-data も残る）。
 	"shutdownAction": "stopCompose",
-	// Docker は、ホストのソケットを渡さず、星庭ジョブ専用のプロキシ（.devcontainer/docker-proxy/compose.yml）経由にする。
+	// Docker は、ホストのソケットを渡さず、JobNavi 専用のプロキシ（.devcontainer/docker-proxy/compose.yml）経由にする。
 	// initializeCommand: ホストで、コンテナの作成の前に実行される。プロキシを起動し、ネットワーク jobnavi-dev を作る。
 	"initializeCommand": "docker compose -f .devcontainer/docker-proxy/compose.yml up -d",
 	"features": {
@@ -20,7 +20,7 @@
 	// DOCKER_HOST・CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT・INFISICAL_DISABLE_* は ./docker-compose.yml の dev の environment にも置いてある
 	// （Compose ベースで containerEnv が効くかは未確認なので両方。変えるときは両方を直す）。
 	// CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT: gcloud の日常の ID を、閲覧専用のサービスアカウント（運用用プロジェクト jobnavi-ops）へのなりすましに固定する。
-	// 書き込みは、コマンドごとに明示する（docs/access-separation.md）。そのサービスアカウントは、作るまで存在しない（作るまで gcloud は失敗する）。
+	// 書き込みは、コマンドごとに明示する（docs/access-separation.md）。そのサービスアカウントは作成済み（2026-11-20）。なりすましの実機での動作は未確認。
 	"containerEnv": {
 		"TZ": "Asia/Tokyo",
 		"DOCKER_HOST": "tcp://jobnavi-docker-proxy:2375",

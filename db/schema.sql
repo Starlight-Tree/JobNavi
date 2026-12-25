@@ -1,4 +1,4 @@
--- 星庭ジョブ（hoshiniwa-job）: Postgres 17 のスキーマ（テーマは架空の宇宙の植物園・ガーデンの求人）
+-- JobNavi: Postgres 17 のスキーマ（テーマは架空の宇宙の植物園・ガーデンの求人）
 -- 名前は snake_case の英語、日時は timestamptz、真偽は boolean。
 -- パスワードは平文ではなくハッシュ（argon2）を入れる。再設定用の確認コードは password_resets に分けた。
 

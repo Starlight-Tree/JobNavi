@@ -3,7 +3,7 @@
 # 台帳（docs/image-gen-resources.md）を更新する材料を、最短で集めるための道具。
 #
 # 行わないこと: 画像の生成、ジョブの実行・更新・デプロイ、IAM の変更、DB の変更、ファイルへの書き込み。
-# 使う gcloud:  run jobs list / describe、run jobs executions list / describe、artifacts docker images describe、logging read
+# 使う gcloud:  run jobs list / describe、run jobs executions list / describe、artifacts docker images describe / list、logging read
 # 使う docker:  --read-source のときだけ。pull、image inspect、--entrypoint を上書きした run（cat / ls / pip だけ。既定の生成処理は起動しない）
 # 認証: 呼び出した人の gcloud の認証をそのまま使う。認証の設定・なりすましの設定は、読みも変えもしない。
 # 出力: 秘密のパターンを伏せる。環境変数は、名前と、許可リストの値だけを出す。ログは、保存・終了・警告・エラーの行だけで、プロンプトの本文は出さない。
