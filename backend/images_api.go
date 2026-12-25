@@ -171,8 +171,11 @@ func (s *server) listRecruitImages(w http.ResponseWriter, r *http.Request) *http
 	return nil
 }
 
+// imageSlot は、画像の検証と縮小（processImage）の順番待ち。大きい写真 1 枚で数十〜数百 MB を使うので、API 全体で同時に 1 枚だけにする。
+var imageSlot = make(chan struct{}, 1)
+
 // readUpload は、本文を上限まで読み、検証して（メタデータを除いた）配信用のバイト列にする。
-func (s *server) readUpload(r *http.Request, alt string) (processed, string, *httpError) {
+func (s *server) readUpload(ctx context.Context, r *http.Request, alt string) (processed, string, *httpError) {
 	alt = strings.TrimFunc(alt, isPySpace)
 	if n := len([]rune(alt)); n < 1 || n > 300 {
 		return processed{}, "", newHTTPError(http.StatusUnprocessableEntity, detailAltRange)
@@ -194,6 +197,12 @@ func (s *server) readUpload(r *http.Request, alt string) (processed, string, *ht
 	}
 	if int64(len(raw)) > limit {
 		return processed{}, "", tooLarge
+	}
+	select {
+	case imageSlot <- struct{}{}:
+		defer func() { <-imageSlot }()
+	case <-ctx.Done(): // 待つ間に、相手が切断したか、要求の期限（dbTimeout）が来た
+		return processed{}, "", internalError
 	}
 	p, err := processImage(raw, limit)
 	if err != nil {
@@ -283,7 +292,7 @@ func (s *server) uploadRecruitImage(w http.ResponseWriter, r *http.Request) *htt
 	if count >= maxImagesPerRecruit {
 		return tooManyImages()
 	}
-	p, text, e := s.readUpload(r, alt)
+	p, text, e := s.readUpload(ctx, r, alt)
 	if e != nil {
 		return e
 	}
@@ -607,7 +616,7 @@ func (s *server) uploadProfileImage(w http.ResponseWriter, r *http.Request) *htt
 	if e := v.err(); e != nil {
 		return e
 	}
-	p, text, e := s.readUpload(r, alt)
+	p, text, e := s.readUpload(ctx, r, alt)
 	if e != nil {
 		return e
 	}

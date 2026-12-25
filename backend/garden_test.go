@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const gardenEmail = "hoshiniwa-garden@example.com"
@@ -542,5 +543,29 @@ func TestProfileImageLimitHoldsWhenUploadsOverlap(t *testing.T) {
 	}
 	if n := app.queryInt("SELECT count(*) FROM images WHERE alt = 'late' AND status <> 'deleted'"); n != 0 || countFiles(t, app.media) != files+1 {
 		t.Errorf("結べなかった画像が残りました: 行 %d・ファイル %d（前は %d）", n, countFiles(t, app.media), files)
+	}
+}
+
+// 画像の検証と縮小は、同時に 1 枚だけ（1 枚で数十〜数百 MB を使うので、重なるとメモリーが足りなくなる）。待った登録も、順番が来れば成功する。
+func TestImageProcessingRunsOneAtATime(t *testing.T) {
+	app := newApp(t)
+	a := loginOK(t, app, gardenEmail)
+	png := encodePNG(t, gradient(300, 300))
+	imageSlot <- struct{}{} // 別の登録が、画像を処理している最中
+	done := make(chan resp, 1)
+	go func() { done <- app.upload("/api/garden/profile-images?role=logo&alt=x", a, "image/png", png) }()
+	select {
+	case r := <-done:
+		t.Errorf("ほかの処理が終わる前に、登録が終わりました: %d", r.Status)
+	case <-time.After(500 * time.Millisecond):
+	}
+	<-imageSlot
+	select {
+	case r := <-done:
+		if r.Status != 201 {
+			t.Errorf("待ったあとの登録: %d %s", r.Status, r.Body)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("順番が来ても、登録が終わりません")
 	}
 }
