@@ -45,9 +45,8 @@ const (
 )
 
 var (
-	errInvalidToken      = errors.New("invalid token")
-	errAuthNotConfigured = errors.New("auth not configured")
-	errAuthUnavailable   = errors.New("auth unavailable")
+	errInvalidToken    = errors.New("invalid token")
+	errAuthUnavailable = errors.New("auth unavailable")
 )
 
 // Better Auth の利用者 ID（英数字と _ -）

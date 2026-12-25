@@ -386,19 +386,6 @@ a.pager-btn:hover { background: var(--surface-muted); }
 .google-login { display: flex; align-items: center; justify-content: center; margin-top: 28px; text-decoration: none; }
 .login-alert { margin-top: 20px; }
 .google-login:hover { color: var(--on-primary); }
-.auth-alt { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; }
-.auth-alt p { margin: 0; font-size: 14px; color: var(--muted); }
-.auth-alt .outline-button { justify-content: center; padding: 0 28px; border-radius: 10px; font-size: 14px; background: var(--surface); }
-.auth-register { max-width: 1180px; margin: 0 auto; padding: 48px 24px 64px; display: flex; flex-wrap: wrap; gap: 32px 56px; align-items: flex-start; }
-.auth-intro { flex: 1 1 320px; min-width: 0; padding-top: 8px; }
-.auth-intro h1 { margin: 0 0 16px; font-size: 24px; }
-.auth-intro p { margin: 0 0 24px; color: var(--muted); }
-.auth-intro ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; font-size: 14px; }
-.auth-intro li { display: flex; gap: 12px; align-items: center; }
-.auth-intro li span { min-width: 28px; height: 28px; border-radius: 999px; background: var(--tag-bg); color: var(--tag-text); font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
-.auth-intro li:first-child span { background: var(--primary); color: var(--on-primary); }
-.auth-intro .auth-intro-alt { margin: 28px 0 0; font-size: 14px; }
-.auth-register .auth-form { flex: 1 1 420px; max-width: 520px; min-width: 0; }
 
 /* カードの並びは、画面ではなく、一覧（.results）の幅で切り替える。サイドパネルの開閉で、同じ画面幅でも一覧の幅が変わるため。
    800px 以上: サムネ・本文・給与と矢印が 1 行。800px 未満: 給与と矢印を下の行へ。520px 未満: サムネも全幅にして縦に積む */
