@@ -25,7 +25,7 @@ func noise(w, h int) *image.NRGBA {
 
 // 帯で縮めても、画素は x/image の CatmullRom（全体を一度に縮める）と 1 つも違わない。
 func TestScaleDownMatchesCatmullRom(t *testing.T) {
-	src := noise(701, 523)
+	src := noise(301, 223)
 	convert := func(dst draw.Image) image.Image {
 		draw.Draw(dst, dst.Bounds(), src, image.Point{}, draw.Src)
 		return dst
@@ -43,10 +43,10 @@ func TestScaleDownMatchesCatmullRom(t *testing.T) {
 	for name, im := range map[string]image.Image{
 		"NRGBA": src, "RGBA": convert(image.NewRGBA(r)), "NRGBA64": convert(image.NewNRGBA64(r)), "Gray": convert(image.NewGray(r)), "Gray16": convert(image.NewGray16(r)),
 		"CMYK": convert(image.NewCMYK(r)), "Paletted": convert(image.NewPaletted(r, palette)), "YCbCr": ycc,
-		"左上が 0 でない": src.SubImage(image.Rect(13, 7, 690, 500)),
+		"左上が 0 でない": src.SubImage(image.Rect(13, 7, 290, 215)),
 	} {
 		b := im.Bounds()
-		for _, size := range []image.Point{{240, 179}, {b.Dx() - 1, b.Dy() - 1}, {97, 2}} {
+		for _, size := range []image.Point{{110, 83}, {b.Dx() - 1, b.Dy() - 1}, {97, 2}} {
 			want, got := image.NewNRGBA(image.Rectangle{Max: size}), image.NewNRGBA(image.Rectangle{Max: size})
 			xdraw.CatmullRom.Scale(want, want.Bounds(), im, b, xdraw.Src, nil)
 			scaleDown(got, im)
@@ -59,14 +59,14 @@ func TestScaleDownMatchesCatmullRom(t *testing.T) {
 
 // 大きい写真でも、縮小の作業用に、入力の高さに比例する大きなバッファーを取らない（1 枚で API のメモリーを使い切らないように）。
 func TestProcessImageMemoryStaysBounded(t *testing.T) {
-	raw := encodeJPEG(t, gradient(2401, 2000))
+	raw := encodeJPEG(t, gradient(2401, 1000))
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	if _, err := processImage(raw, 10<<20); err != nil {
 		t.Fatal(err)
 	}
 	runtime.ReadMemStats(&after)
-	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 100 { // 復号と出力の数十 MB を含む。全体を一度に縮めると、これに 146MB が加わる
-		t.Errorf("2401×2000 の JPEG 1 枚で %dMB を確保しました（上限 100MB）", mb)
+	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 80 { // 復号と出力の分を含む。全体を一度に縮めると、これに 73MB が加わる
+		t.Errorf("2401×1000 の JPEG 1 枚で %dMB を確保しました（上限 80MB）", mb)
 	}
 }

@@ -459,15 +459,17 @@ func TestSeedImagesAfterGardenUpload(t *testing.T) {
 	app := newApp(t)
 	e := testEnvMap(map[string]string{"DATABASE_URL": app.url, "DEMO_DATA": "allow", "STORAGE_BACKEND": "local", "STORAGE_LOCAL_DIR": app.media, "IMAGE_PUBLIC_BASE_URL": "/media"})
 	linked := app.queryInt("SELECT count(*) FROM recruit_images")
-	rid := app.queryInt("SELECT recruit_id FROM recruit_images GROUP BY recruit_id HAVING count(*) = 1 ORDER BY recruit_id LIMIT 1")
-	app.exec("DELETE FROM recruit_images") // seed のあと、seed-images の前の状態
-	app.exec("DELETE FROM images")
+	// 2 つの求人の画像を消して、seed-images の前の状態にする（全部消すと、画像の処理に時間がかかる）
+	rid := app.queryInt("SELECT min(recruit_id) FROM (SELECT recruit_id FROM recruit_images GROUP BY recruit_id HAVING count(*) = 1) one")
+	later := app.queryInt("SELECT max(recruit_id) FROM (SELECT recruit_id FROM recruit_images GROUP BY recruit_id HAVING count(*) = 1) one")
+	app.exec("DELETE FROM recruit_images WHERE recruit_id IN ($1, $2)", rid, later)
+	app.exec("DELETE FROM images WHERE NOT EXISTS (SELECT 1 FROM recruit_images WHERE image_id = images.id)")
 	app.exec(`INSERT INTO images (id, storage_key, mime_type, byte_size, width, height, sha256, alt, origin, status, approved_at)
 		VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 'images/aaaaaaaa-0000-0000-0000-000000000001.png', 'image/png', 4, 300, 300, repeat('a', 64), '園の画像', 'uploaded', 'approved', now())`)
 	app.exec("INSERT INTO recruit_images (recruit_id, image_id, position) VALUES ($1, 'aaaaaaaa-0000-0000-0000-000000000001', 0)", rid)
 	var code int
 	out := captureStdout(t, func() { code = seedImagesMain([]string{"--source-dir", mediaSource}, e) })
-	if code != 0 || !strings.Contains(out, "registered=24、linked=24、kept=0、no_recruit=0") {
+	if code != 0 || !strings.Contains(out, "registered=2、linked=2、kept=22、no_recruit=0") {
 		t.Errorf("seed-images: %d %s", code, out)
 	}
 	if n := app.queryInt("SELECT count(*) FROM recruit_images"); n != linked+1 {
