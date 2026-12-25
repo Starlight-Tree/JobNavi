@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -86,16 +87,32 @@ func main() {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		logger.Fatalf("サーバーが止まりました (%T)", err)
+	}
+	logger.Printf("listening on :%s", cfg.Port)
+	if err := serve(ctx, srv, ln); err != nil {
+		logger.Fatalf("サーバーが止まりました (%T)", err)
+	}
+}
+
+// serve は、ctx が終わるまで要求を受ける。終わったら新しい接続を断り、処理中の要求を 10 秒まで待ってから戻る
+// （Serve は Shutdown の開始と同時に戻るので、Shutdown の終わりを別に待つ）。
+func serve(ctx context.Context, srv *http.Server, ln net.Listener) error {
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		<-ctx.Done()
 		shutdown, done := context.WithTimeout(context.Background(), 10*time.Second)
 		defer done()
 		_ = srv.Shutdown(shutdown)
 	}()
-	logger.Printf("listening on :%s", cfg.Port)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		logger.Fatalf("サーバーが止まりました (%T)", err)
+	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+		return err
 	}
+	<-stopped
+	return nil
 }
 
 // healthcheckMain は、コンテナの死活確認（シェルも curl も無いイメージで使う）。自分の /health に 1 回問い合わせて、200 なら 0。
