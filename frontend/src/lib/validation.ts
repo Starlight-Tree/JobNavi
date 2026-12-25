@@ -20,9 +20,13 @@ function email(value: string): string | undefined {
 /** 表示名の上限（文字数）。API（backend/body.go）と同じ。 */
 export const DISPLAY_NAME_MAX = 30;
 
+// API（backend/jwt.go の isPrintable）が断る文字。使えるのは、文字・結合記号・数字・句読点・記号と半角スペース。
+// 全角スペース（U+3000）は、API が半角に直して保存するので通す
+const UNUSABLE = /[^\p{L}\p{M}\p{N}\p{P}\p{S} \u3000]/u;
+
 function displayName(value: string): string | undefined {
   if (value === '') return '表示名を入力してください';
-  if (/\p{Cc}/u.test(value)) return '表示名に使えない文字（改行・タブなど）が含まれています';
+  if (UNUSABLE.test(value)) return '使えない文字があります（改行・一部の絵文字など）';
   if (count(value) > DISPLAY_NAME_MAX) return `表示名は ${DISPLAY_NAME_MAX} 文字以内で入力してください`;
   return undefined;
 }
@@ -31,7 +35,7 @@ function compact(errors: FieldErrors): FieldErrors {
   return Object.fromEntries(Object.entries(errors).filter(([, v]) => v !== undefined)) as FieldErrors;
 }
 
-/** 表示名（ニックネーム）の変更。前後の空白を除いた 1〜30 文字で、改行・タブなどを含まない。 */
+/** 表示名（ニックネーム）の変更。前後の空白を除いた 1〜30 文字で、API が断る文字を含まない。 */
 export function validateName(input: { display_name: string }): FieldErrors {
   return compact({ display_name: displayName(input.display_name) });
 }

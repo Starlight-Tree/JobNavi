@@ -24,7 +24,15 @@ describe('validateName（表示名）', () => {
     expect(validateName({ display_name: '😀'.repeat(31) }).display_name).toBeDefined();
   });
 
-  it('改行・タブなどの制御文字は使えない', () => {
-    expect(validateName({ display_name: 'a\nb' }).display_name).toContain('使えない文字');
+  it('全角スペースは使える（API が半角に直して保存する）。半角スペース・記号・1 文字の絵文字も使える', () => {
+    for (const name of ['ひかり　太郎', 'Ann Lee', '山田（仮）★', '🌱1️⃣👍🏽🇯🇵', 'か\u3099']) {
+      expect(validateName({ display_name: name }), name).toEqual({});
+    }
+  });
+
+  it('API が断る文字（改行・タブ・ほかの空白・見えない文字・絵文字の結合文字）は、送る前に知らせる', () => {
+    for (const name of ['a\nb', 'a\tb', 'a\u00a0b', 'a\u200bb', 'a\u2028b', '👨\u200d👩\u200d👧', 'a\ue000b', 'a\ud800b']) {
+      expect(validateName({ display_name: name }), JSON.stringify(name)).toEqual({ display_name: '使えない文字があります（改行・一部の絵文字など）' });
+    }
   });
 });

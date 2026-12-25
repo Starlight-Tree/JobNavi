@@ -171,6 +171,18 @@ func TestUserProfileLifecycle(t *testing.T) {
 	if r := patch(`{"display_name":"` + strings.Repeat("あ", 30) + `"}`); r.Status != 200 {
 		t.Errorf("30 文字は通るはず: %d", r.Status)
 	}
+	// 全角スペースは、半角に直して保存する（前後のものは除く）。そのほかの空白・絵文字の結合文字は使えない。誤りの input は、送られたままの値
+	if r := patch(`{"display_name":"　ひかり　太郎　"}`); r.Status != 200 || !strings.Contains(r.Body, `"display_name":"ひかり 太郎"`) {
+		t.Errorf("全角スペース: %d %s", r.Status, r.Body)
+	}
+	for _, name := range []string{"ひかり\u00a0太郎", "ひかり\u200b太郎", "👨\u200d👩\u200d👧"} {
+		if r := patch(`{"display_name":"` + name + `"}`); r.Status != 422 || !strings.Contains(r.Body, "表示名に使えない文字") {
+			t.Errorf("%+q: %d %s", name, r.Status, r.Body)
+		}
+	}
+	if r := patch(`{"display_name":"ひかり　太\u200b郎"}`); r.Status != 422 || !strings.Contains(r.Body, "\"input\":\"ひかり　太\u200b郎\"") {
+		t.Errorf("誤りの input: %d %s", r.Status, r.Body)
+	}
 	if r := patch(`{`); r.Status != 422 || !strings.Contains(r.Body, `"json_invalid"`) || !strings.Contains(r.Body, "Expecting property name enclosed in double quotes") {
 		t.Errorf("構文エラー: %d %s", r.Status, r.Body)
 	}
@@ -474,5 +486,21 @@ func TestJWKSWaitStopsWithRequest(t *testing.T) {
 	}
 	if got := <-first; got.Status != 200 {
 		t.Errorf("取得を始めた要求は、鍵が取れたら通る: %d %s", got.Status, got.Body)
+	}
+}
+
+// Google の名前: 全角スペースは半角に直し、使えない文字は除く。前後の空白を除いて 30 文字まで。
+func TestDisplayNameFromGoogleName(t *testing.T) {
+	for in, want := range map[string]string{
+		"ひかり　太郎": "ひかり 太郎", "　ひかり　": "ひかり", "Ann Lee": "Ann Lee", "a\tb\u200dc": "abc", strings.Repeat("あ", 29) + "　い": strings.Repeat("あ", 29),
+	} {
+		if got := displayNameFrom(in); got == nil || *got != want {
+			t.Errorf("%q: %v（期待 %q）", in, got, want)
+		}
+	}
+	for _, in := range []any{"", "　", "\u200d", nil, 5.0} {
+		if got := displayNameFrom(in); got != nil {
+			t.Errorf("%q: %q（期待 なし）", in, *got)
+		}
 	}
 }

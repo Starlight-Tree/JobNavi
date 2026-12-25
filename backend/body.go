@@ -127,7 +127,7 @@ func tooLongIssue(loc []any, input string, maxLen int) issue {
 }
 
 // validateUpdateName は PATCH /api/auth/me の本文（UpdateNameRequest）を検査する。
-// display_name: 前後の空白を除いた 1〜30 文字で、改行・タブなどの制御文字を含まない。
+// display_name: 全角スペースを半角に直し、前後の空白を除いた 1〜30 文字で、印字できる文字（isPrintable）だけ。画面の検査（frontend/src/lib/validation.ts）も同じ規則。
 func validateUpdateName(b jsonBody) (string, *httpError) {
 	obj, e := bodyObject(b)
 	if e != nil {
@@ -139,7 +139,7 @@ func validateUpdateName(b jsonBody) (string, *httpError) {
 		return "", validationFail(issues...)
 	}
 	loc := []any{"body", "display_name"}
-	stripped := strings.TrimFunc(s, isPySpace)
+	stripped := strings.TrimFunc(halfWidthSpaces(s), isPySpace)
 	if bad, ng := lengthIssue(loc, s, utf8.RuneCountInString(stripped), 30); ng {
 		return "", validationFail(bad)
 	}

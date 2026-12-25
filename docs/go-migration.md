@@ -61,6 +61,7 @@ JobNavi の API（FastAPI + psycopg3）を Go に置き換えた記録。Go は 
 - **画像の再エンコード**: メタデータ（EXIF・ICC）を除き、向きを画素に反映し、長辺 2400px まで縮める点は同じ。ただし出力のバイト列は Pillow と同じにならない（JPEG は baseline・縮小は CatmullRom・不透明な PNG は RGB で保存。Pillow は progressive・Lanczos）。画像の見た目の比べ方は、「同じであることの確かめ方」の画像の項。
 - 存在しないファイルを `images register` に渡したとき、Python はトレースバックで落ち、Go は 1 行のメッセージを出す。
 - JSON の本文は 64 KiB まで。超えたら、認証の前でも 413（`{"detail":"送る内容が大きすぎます"}`）。Python には上限が無かった。画像の登録の本文は別で、`IMAGE_MAX_UPLOAD_BYTES`（[image-storage.md](image-storage.md)）。
+- 表示名の全角スペース（U+3000）は、半角に直して保存する（表示名の変更と、Google の名前から作る初期値）。Python は、変更では 422、Google の名前では取り除いていた。ほかの使えない文字の扱いは同じ。
 - メールアドレスの 422 の文（園のログイン）は、email-validator の主な場合（`@` の有無・前後が空・空白や記号・ピリオド・ハイフン・長さ・括弧・引用符・特別な用途の名前・数字だけの TLD・`名前 <アドレス>`）だけ同じ。IDNA の変換（`xn--` の復元）はしない。
 - JWT の `exp`・`nbf`・`iat` が文字列などの数値以外のときは拒否する（PyJWT は数字の文字列を数値として読む。署名つきなので Better Auth は出さない）。
 - 設定ミス（`AUTH_*` が URL でない、など）は、Python ではリクエストの途中で例外になるものも、Go では起動で止める。

@@ -260,14 +260,14 @@ func pyText(v any, limit int) (string, bool) {
 	return s, n > 0 && n <= limit
 }
 
-// displayNameFrom は Google の名前を、表示名の上限（30 文字。コードポイント）までにした値。空・文字列でなければ nil。
+// displayNameFrom は Google の名前を、表示名の上限（30 文字。コードポイント）までにした値。全角スペースは半角に直し、使えない文字は除く。空・文字列でなければ nil。
 func displayNameFrom(v any) *string {
 	s, ok := v.(string)
 	if !ok {
 		return nil
 	}
 	var b strings.Builder
-	for _, r := range s {
+	for _, r := range halfWidthSpaces(s) {
 		if isPrintable(r) {
 			b.WriteRune(r)
 		}
@@ -285,6 +285,9 @@ func displayNameFrom(v any) *string {
 
 // isPrintable は Python の str.isprintable() と同じ（印字できる文字。空白は ASCII の半角スペースだけ）。
 func isPrintable(r rune) bool { return unicode.IsPrint(r) }
+
+// halfWidthSpaces は、全角スペース（U+3000）を半角に直す。姓と名の間に使う人が多いので、表示名では断らずに直して保存する。
+func halfWidthSpaces(s string) string { return strings.ReplaceAll(s, "\u3000", " ") }
 
 func identityFrom(claims map[string]any) (identity, error) {
 	sub, _ := claims["sub"].(string)

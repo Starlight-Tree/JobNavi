@@ -95,6 +95,14 @@ describe('updateNameAction', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('API が断る文字は、API を呼ばずに、使えない文字があることを伝える', async () => {
+    loggedIn();
+    const fetchMock = reply(200, {});
+    const state = await updateNameAction({}, form({ display_name: '👨\u200d👩\u200d👧' }));
+    expect(state.fieldErrors?.display_name).toContain('使えない文字があります');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('ログインしていなければ（JWT が取れない）、API を呼ばない', async () => {
     const fetchMock = reply(200, {});
     const state = await updateNameAction({}, form({ display_name: '名前' }));
