@@ -4,8 +4,10 @@ import { notFound, redirect } from 'next/navigation';
 import { moveImageAction, removeImageAction, setHeroAction } from '../../../../../src/actions/garden-images';
 import { ImageUploadForm } from '../../../../../src/components/ImageUploadForm';
 import { ApiError, fetchGardenRecruitImages } from '../../../../../src/lib/api';
+import { UNAVAILABLE } from '../../../../../src/lib/error-message';
 import { gardenToken } from '../../../../../src/lib/session';
 import type { GardenImage, GardenRecruitImages } from '../../../../../src/lib/types';
+import { isPositiveInt } from '../../../../../src/lib/validation';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: '求人の画像' };
@@ -19,7 +21,7 @@ export default async function RecruitImagesPage({ params }: { params: Promise<{ 
   const token = await gardenToken();
   if (!token) redirect('/garden/login');
   const recruitId = Number((await params).id);
-  if (!Number.isInteger(recruitId) || recruitId < 1) notFound();
+  if (!isPositiveInt(recruitId)) notFound();
 
   let data: GardenRecruitImages;
   try {
@@ -30,7 +32,7 @@ export default async function RecruitImagesPage({ params }: { params: Promise<{ 
     return (
       <main className="page">
         <p className="notice" role="alert">
-          ただいま利用できません。しばらくしてから、もう一度お試しください
+          {UNAVAILABLE}
         </p>
       </main>
     );

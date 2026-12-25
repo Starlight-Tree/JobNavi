@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { RecruitDetailView } from '../../../../src/components/RecruitDetailView';
 import { RecruitViewRecorder } from '../../../../src/components/RecruitViewRecorder';
-import { loadRecruit } from '../../../../src/lib/load-recruit';
+import { loadRecruit, recruitMetadata } from '../../../../src/lib/load-recruit';
 import { loadRelated } from '../../../../src/lib/load-related';
 import { hrefFor, parseSelection } from '../../../../src/lib/search';
 
@@ -14,8 +14,7 @@ type Props = {
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const job = await loadRecruit((await params).id);
-  return { title: job ? `${job.category ?? '求人'}（${job.corporate ?? ''}）` : '求人' };
+  return recruitMetadata((await params).id);
 }
 
 // 直接開いた・再読み込みしたときの、これまでどおりの全ページ。一覧から押したときは、同じ URL が一覧の右のパネルで開く（@panel の (.)recruits/[id]）

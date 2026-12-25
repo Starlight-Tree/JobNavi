@@ -2,6 +2,7 @@
 
 import { recordRecruitView } from '../lib/api';
 import { userToken } from '../lib/session';
+import { isPositiveInt } from '../lib/validation';
 
 /**
  * 求人の閲覧を記録する（求職者がログインしているときだけ。ViewBeacon が、詳細を開いたあとにブラウザーから 1 回呼ぶ）。
@@ -11,7 +12,7 @@ import { userToken } from '../lib/session';
  */
 export async function recordViewAction(recruitId: number): Promise<void> {
   // サーバーアクションは、ブラウザーから任意の値で呼べる。正の整数以外は、API へ回さない
-  if (!Number.isInteger(recruitId) || recruitId < 1) return;
+  if (!isPositiveInt(recruitId)) return;
   const token = await userToken();
   if (!token) return;
   try {

@@ -11,7 +11,7 @@ import type {
   RecruitSummary,
   User,
 } from './types';
-import { KINDS, type Selection } from './search';
+import { conditionParams, type Selection } from './search';
 
 // 画面のサーバー側（Next.js）から API を呼ぶ。ブラウザーは API を直接呼ばないので、CORS は要らない。
 // Docker の Compose では http://api:8000、開発コンテナや素の起動では http://localhost:8000。
@@ -45,28 +45,27 @@ async function call(path: string, { method = 'GET', body, token, raw }: CallOpti
   }
 }
 
+const failureText = (res: Response) => `API がエラーを返しました（${res.status}）`;
+
+function ensureOk(res: Response): void {
+  if (!res.ok) throw new ApiError(res.status, failureText(res));
+}
+
 async function json<T>(res: Response): Promise<T> {
-  if (!res.ok) throw new ApiError(res.status, `API がエラーを返しました（${res.status}）`);
+  ensureOk(res);
   return (await res.json()) as T;
 }
 
 const get = async <T>(path: string, token?: string): Promise<T> => json<T>(await call(path, { token }));
 
-function conditions(sel: Selection): URLSearchParams {
-  const q = new URLSearchParams();
-  for (const kind of KINDS) for (const code of sel[kind]) q.append(kind, String(code));
-  if (sel.q) q.set('q', sel.q);
-  return q;
-}
-
 export const fetchMaster = () => get<Master>('/api/master');
 
 export function fetchFacets(sel: Selection): Promise<Facets> {
-  return get<Facets>(`/api/facets?${conditions(sel)}`);
+  return get<Facets>(`/api/facets?${conditionParams(sel)}`);
 }
 
 export function fetchRecruits(sel: Selection, perPage = 10): Promise<RecruitPage> {
-  const q = conditions(sel);
+  const q = conditionParams(sel);
   q.set('page', String(sel.page));
   q.set('per_page', String(perPage));
   return get<RecruitPage>(`/api/recruits?${q}`);
@@ -82,8 +81,7 @@ export const fetchMe = (token: string) => get<User>('/api/auth/me', token);
 
 /** 閲覧の記録（求職者の Bearer。成功は 204 で本文なし。同じ求人を 30 分以内にもう一度送っても 204 で、足されない）。無いトークンは 401、存在しない・表示中でない求人は 404。 */
 export async function recordRecruitView(token: string, id: number): Promise<void> {
-  const res = await call(`/api/recruits/${id}/view`, { method: 'POST', token });
-  if (!res.ok) throw new ApiError(res.status, `API がエラーを返しました（${res.status}）`);
+  ensureOk(await call(`/api/recruits/${id}/view`, { method: 'POST', token }));
 }
 
 /** あなたへのおすすめ（求職者の Bearer）。まだ見ていない求人から選ぶ。閲覧の履歴が無ければ []。limit は API が 1〜12 に限る。 */
@@ -104,8 +102,7 @@ export const fetchGardenMe = (token: string) => get<Garden>('/api/garden/auth/me
 export const fetchGardenSummary = (token: string) => get<GardenSummary>('/api/garden/summary', token);
 
 export async function gardenLogoutRequest(token: string): Promise<void> {
-  const res = await call('/api/garden/auth/logout', { method: 'POST', token });
-  if (!res.ok) throw new ApiError(res.status, `API がエラーを返しました（${res.status}）`);
+  ensureOk(await call('/api/garden/auth/logout', { method: 'POST', token }));
 }
 
 // 園の画像管理。トークンは画面のサーバーだけが持ち、所有権の確認は API 側で行う（画面では判断しない）。
@@ -128,16 +125,15 @@ export async function setGardenHeroImage(token: string, recruitId: number, image
 }
 
 export async function removeGardenImage(token: string, recruitId: number, imageId: string): Promise<void> {
-  const res = await call(`/api/garden/recruits/${recruitId}/images/${imageId}`, { method: 'DELETE', token });
-  if (!res.ok) throw new ApiError(res.status, `API がエラーを返しました（${res.status}）`);
+  ensureOk(await call(`/api/garden/recruits/${recruitId}/images/${imageId}`, { method: 'DELETE', token }));
 }
 
 // 登録の拒否理由（形式・容量・寸法）は、API の固定の説明をそのまま画面に出してよい（内部の情報を含まない）
 async function detailOf(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { detail?: unknown };
-    return typeof body.detail === 'string' ? body.detail : `API がエラーを返しました（${res.status}）`;
+    return typeof body.detail === 'string' ? body.detail : failureText(res);
   } catch {
-    return `API がエラーを返しました（${res.status}）`;
+    return failureText(res);
   }
 }

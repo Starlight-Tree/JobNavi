@@ -2,17 +2,10 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
-import { DISPLAY_ORDER, hrefFor, KEYWORD_MAX_LENGTH, KINDS, normalizeKeyword, type Kind, type Selection } from '../lib/search';
+import { codesOf, DISPLAY_ORDER, hrefFor, KEYWORD_MAX_LENGTH, KINDS, normalizeKeyword, PLURAL, type Kind, type Selection } from '../lib/search';
 import type { Code, Facets, Master } from '../lib/types';
 
 type Props = { master: Master; facets: Facets; selection: Selection };
-
-const FACET_KEY: Record<Kind, keyof Omit<Facets, 'total'>> = {
-  employment: 'employments',
-  area: 'areas',
-  station: 'stations',
-  occupation: 'occupations',
-};
 
 // チップの名前。短い名詞にそろえる（「乗り場」は、駅・停留所をまとめた、この世界の言い方）
 const TITLE: Record<Kind, string> = { occupation: '職種', area: 'エリア', station: '乗り場', employment: '雇用形態' };
@@ -21,7 +14,7 @@ const TITLE: Record<Kind, string> = { occupation: '職種', area: 'エリア', s
 const TYPING_DELAY_MS = 200;
 
 function counts(facets: Facets, kind: Kind): Map<number, number> {
-  return new Map(facets[FACET_KEY[kind]].map((f) => [f.code, f.count]));
+  return new Map(facets[PLURAL[kind]].map((f) => [f.code, f.count]));
 }
 
 // サーバーから来た選択（URL）と同じかを見分けるための鍵
@@ -198,13 +191,11 @@ export function FilterForm({ master, facets, selection }: Props) {
   }
 
   const nameOf = (kind: Kind): string[] => {
-    const all: Code[] =
-      kind === 'occupation' ? master.occupations.flatMap((g) => g.items) : kind === 'employment' ? master.employments : kind === 'area' ? master.areas : master.stations;
+    const all = codesOf(master, kind);
     return chosen[kind].flatMap((code) => all.find((c) => c.code === code)?.name ?? []);
   };
 
   const occupationCounts = counts(facets, 'occupation');
-  const itemsOf = (kind: Exclude<Kind, 'occupation'>): Code[] => (kind === 'employment' ? master.employments : kind === 'area' ? master.areas : master.stations);
 
   return (
     <form
@@ -266,7 +257,7 @@ export function FilterForm({ master, facets, selection }: Props) {
           <Facet key={kind} label={TITLE[kind]} names={nameOf(kind)}>
             <fieldset>
               <legend className="sr-only">{TITLE[kind]}</legend>
-              {itemsOf(kind).map((item) => option(kind, item, count))}
+              {codesOf(master, kind).map((item) => option(kind, item, count))}
             </fieldset>
           </Facet>
         );

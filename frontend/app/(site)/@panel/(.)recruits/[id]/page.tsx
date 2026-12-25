@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { RecruitDetailView } from '../../../../../src/components/RecruitDetailView';
 import { RecruitPanel } from '../../../../../src/components/RecruitPanel';
 import { RecruitViewRecorder } from '../../../../../src/components/RecruitViewRecorder';
-import { loadRecruit } from '../../../../../src/lib/load-recruit';
+import { loadRecruit, recruitMetadata } from '../../../../../src/lib/load-recruit';
 import { loadRelated } from '../../../../../src/lib/load-related';
 
 export const dynamic = 'force-dynamic';
@@ -10,8 +10,7 @@ export const dynamic = 'force-dynamic';
 type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const job = await loadRecruit((await params).id);
-  return { title: job ? `${job.category ?? '求人'}（${job.corporate ?? ''}）` : '求人' };
+  return recruitMetadata((await params).id);
 }
 
 // 一覧のカードを押したときに、同じ URL（/recruits/ID）を、全ページの代わりに一覧の右のパネルで開く（インターセプト）。

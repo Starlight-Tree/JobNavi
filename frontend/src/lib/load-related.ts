@@ -1,6 +1,7 @@
 import { fetchRecommendations, fetchRelatedRecruits } from './api';
 import { userToken } from './session';
 import type { RecruitSummary } from './types';
+import { isPositiveInt } from './validation';
 
 // 出す件数。API の上限は 12（docs/recommendation.md）。画面の都合で、関連は 4、おすすめは 6
 export const RELATED_LIMIT = 4;
@@ -16,7 +17,7 @@ const listOrEmpty = (value: unknown): RecruitSummary[] => (Array.isArray(value) 
  */
 export async function loadRelated(id: string): Promise<RecruitSummary[]> {
   const n = Number(id);
-  if (!Number.isInteger(n) || n < 1) return [];
+  if (!isPositiveInt(n)) return [];
   try {
     return listOrEmpty(await fetchRelatedRecruits(n, RELATED_LIMIT));
   } catch {

@@ -3,15 +3,16 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ApiError, removeGardenImage, reorderGardenImages, setGardenHeroImage, uploadGardenImage } from '../lib/api';
+import { UNAVAILABLE } from '../lib/error-message';
+import { text } from '../lib/form-state';
+import { checkImageFile } from '../lib/image-file';
 import { gardenToken } from '../lib/session';
+import { isPositiveInt } from '../lib/validation';
 
 export type ImageFormState = { error?: string; ok?: string };
 
-const ALLOWED = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_BYTES = 5 * 1024 * 1024; // API の既定の上限と同じ（本当の検査は API）
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const text = (data: FormData, key: string) => String(data.get(key) ?? '');
 const back = (recruitId: number) => `/garden/recruits/${recruitId}/images`;
 
 async function requireToken(): Promise<string> {
@@ -22,7 +23,7 @@ async function requireToken(): Promise<string> {
 
 function recruitIdOf(data: FormData): number {
   const id = Number(text(data, 'recruit_id'));
-  if (!Number.isInteger(id) || id < 1) redirect('/garden');
+  if (!isPositiveInt(id)) redirect('/garden');
   return id;
 }
 
@@ -33,7 +34,7 @@ function messageFor(e: unknown): string {
     if (e.status === 404) return '対象の求人または画像が見つかりません';
     if ([409, 413, 415, 422].includes(e.status) && e.message && !e.message.startsWith('API がエラー')) return e.message;
   }
-  return 'ただいま利用できません。しばらくしてから、もう一度お試しください';
+  return UNAVAILABLE;
 }
 
 export async function uploadImageAction(_prev: ImageFormState, data: FormData): Promise<ImageFormState> {
@@ -43,8 +44,8 @@ export async function uploadImageAction(_prev: ImageFormState, data: FormData): 
   const file = data.get('file');
   if (!(file instanceof File) || file.size === 0) return { error: '画像のファイルを選んでください' };
   if (alt.length < 1 || alt.length > 300) return { error: '代替テキストは 1〜300 文字で入れてください' };
-  if (!ALLOWED.includes(file.type)) return { error: 'JPEG・PNG・WebP の画像だけ登録できます' };
-  if (file.size > MAX_BYTES) return { error: '画像は 5MB 以下にしてください' };
+  const problem = checkImageFile(file);
+  if (problem) return { error: problem };
   try {
     await uploadGardenImage(token, recruitId, { bytes: await file.arrayBuffer(), contentType: file.type }, alt);
   } catch (e) {

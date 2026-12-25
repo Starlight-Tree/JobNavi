@@ -8,11 +8,9 @@ import { getAuth } from '../lib/auth';
 import { AUTH_COOKIE_PREFIX } from '../lib/auth-config';
 import { logAuthError } from '../lib/auth-log';
 import { messageFor } from '../lib/error-message';
-import type { FormState } from '../lib/form-state';
+import { text, type FormState } from '../lib/form-state';
 import { userToken } from '../lib/session';
 import { validateName } from '../lib/validation';
-
-const text = (data: FormData, key: string) => String(data.get(key) ?? '');
 
 /** Google でログインする。Google の同意画面へ送り出す（戻りは /api/auth/callback/google。Better Auth が受けて Cookie を発行し、/ へ戻す）。 */
 export async function googleLoginAction(): Promise<void> {

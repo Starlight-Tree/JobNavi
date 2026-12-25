@@ -2,7 +2,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImageFormState } from '../actions/garden-images';
-import { checkImageFile, ImageUploadForm } from './ImageUploadForm';
+import { checkImageFile } from '../lib/image-file';
+import { ImageUploadForm } from './ImageUploadForm';
 
 vi.mock('../actions/garden-images', () => ({ uploadImageAction: vi.fn() }));
 

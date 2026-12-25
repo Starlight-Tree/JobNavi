@@ -2,18 +2,9 @@
 
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { type ImageFormState, uploadImageAction } from '../actions/garden-images';
-
-const ALLOWED = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_BYTES = 5 * 1024 * 1024; // API の既定の上限と同じ（本当の検査は API）
+import { checkImageFile, IMAGE_TYPES } from '../lib/image-file';
 
 type UploadAction = (prev: ImageFormState, data: FormData) => Promise<ImageFormState>;
-
-/** 選んだファイルを、保存前に手元で確かめる（形式と容量だけ。寸法や実データの検査は API）。問題がなければ null。 */
-export function checkImageFile(file: Pick<File, 'type' | 'size'>): string | null {
-  if (!ALLOWED.includes(file.type)) return 'JPEG・PNG・WebP の画像だけ登録できます';
-  if (file.size > MAX_BYTES) return '画像は 5MB 以下にしてください';
-  return null;
-}
 
 const sizeLabel = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`);
 
@@ -80,7 +71,7 @@ export function ImageUploadForm({ recruitId, action: upload = uploadImageAction 
         <button type="button" className="small-button" onClick={() => picker.current?.click()}>
           ファイルを選ぶ
         </button>
-        <input ref={picker} type="file" accept={ALLOWED.join(',')} hidden aria-label="画像のファイル" onChange={(e) => accept(e.target.files?.[0])} />
+        <input ref={picker} type="file" accept={IMAGE_TYPES.join(',')} hidden aria-label="画像のファイル" onChange={(e) => accept(e.target.files?.[0])} />
       </div>
 
       {problem ? (

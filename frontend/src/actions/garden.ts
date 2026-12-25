@@ -4,11 +4,9 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { gardenLoginRequest, gardenLogoutRequest } from '../lib/api';
 import { messageFor } from '../lib/error-message';
-import type { FormState } from '../lib/form-state';
+import { text, type FormState } from '../lib/form-state';
 import { GARDEN_SESSION_COOKIE, setGardenSessionCookie } from '../lib/session';
 import { validateLogin } from '../lib/validation';
-
-const text = (data: FormData, key: string) => String(data.get(key) ?? '');
 
 export async function gardenLoginAction(_prev: FormState, data: FormData): Promise<FormState> {
   const email = text(data, 'email').trim();

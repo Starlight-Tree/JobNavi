@@ -1,6 +1,8 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { ApiError, fetchRecruit } from './api';
+import { isPositiveInt } from './validation';
 
 /**
  * 求人 1 件を API から読む（サーバー側だけ）。詳細ページ（/recruits/ID）と、一覧に重ねる詳細パネル（@panel の (.)recruits/[id]）の両方が使う。
@@ -9,7 +11,7 @@ import { ApiError, fetchRecruit } from './api';
  */
 export const loadRecruit = cache(async (id: string) => {
   const n = Number(id);
-  if (!Number.isInteger(n) || n < 1) notFound();
+  if (!isPositiveInt(n)) notFound();
   try {
     return await fetchRecruit(n);
   } catch (e) {
@@ -17,3 +19,9 @@ export const loadRecruit = cache(async (id: string) => {
     return null;
   }
 });
+
+/** 求人の画面の題名（詳細ページとパネルの generateMetadata）。 */
+export async function recruitMetadata(id: string): Promise<Metadata> {
+  const job = await loadRecruit(id);
+  return { title: job ? `${job.category ?? '求人'}（${job.corporate ?? ''}）` : '求人' };
+}

@@ -1,5 +1,6 @@
-import type { Selection } from './search';
+import { codesOf, PLURAL, type Selection } from './search';
 import type { Master, RecruitSummary } from './types';
+import { isPositiveInt } from './validation';
 
 // 「3 つの質問で診断」。機械学習は使わない。答えと求人の条件がいくつ合うかを数えて、多い順に並べるだけ（理由を説明できる）。
 // 質問は、求人の絞り込み（lib/search.ts）と同じ条件の種類のうち、利用者が答えやすい 3 つ。
@@ -22,7 +23,7 @@ function firstCode(value: string | string[] | undefined): number | null {
   const list = Array.isArray(value) ? value : value === undefined ? [] : [value];
   for (const v of list) {
     const n = Number(v);
-    if (v !== '' && Number.isInteger(n) && n > 0) return n;
+    if (v !== '' && isPositiveInt(n)) return n;
   }
   return null;
 }
@@ -43,9 +44,7 @@ export function isSubmitted(params: RawParams): boolean {
 
 /** 条件の番号の名前。マスタに無い（削除済みの）番号は undefined。 */
 export function nameOf(master: Master, kind: QuestionKind, code: number): string | undefined {
-  if (kind === 'employment') return master.employments.find((c) => c.code === code)?.name;
-  if (kind === 'area') return master.areas.find((c) => c.code === code)?.name;
-  return master.occupations.flatMap((g) => g.items).find((c) => c.code === code)?.name;
+  return codesOf(master, kind).find((c) => c.code === code)?.name;
 }
 
 export type Wanted = { kind: QuestionKind; code: number; name: string };
@@ -59,8 +58,6 @@ export function wantedOf(answers: Answers, master: Master): Wanted[] {
   });
 }
 
-const FIELD = { employment: 'employments', area: 'areas', occupation: 'occupations' } as const;
-
 export type Match = { job: RecruitSummary; hits: QuestionKind[]; total: number };
 
 /**
@@ -71,7 +68,7 @@ export function rank(jobs: RecruitSummary[], answers: Answers, master: Master): 
   const wanted = wantedOf(answers, master);
   if (wanted.length === 0) return [];
   return jobs
-    .map((job) => ({ job, hits: wanted.filter((w) => job[FIELD[w.kind]].includes(w.name)).map((w) => w.kind), total: wanted.length }))
+    .map((job) => ({ job, hits: wanted.filter((w) => job[PLURAL[w.kind]].includes(w.name)).map((w) => w.kind), total: wanted.length }))
     .filter((m) => m.hits.length > 0)
     .sort((a, b) => b.hits.length - a.hits.length || a.job.id - b.job.id);
 }

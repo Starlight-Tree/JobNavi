@@ -1,5 +1,8 @@
 // 入力の検査。最終の判断は API（backend/body.go）がする。ここは、送る前に分かる誤りを、画面で先に知らせるためのもの。
 
+/** 正の整数か（求人の ID・条件の番号）。 */
+export const isPositiveInt = (n: number): boolean => Number.isInteger(n) && n > 0;
+
 export type Field = 'display_name' | 'email' | 'password';
 export type FieldErrors = Partial<Record<Field, string>>;
 

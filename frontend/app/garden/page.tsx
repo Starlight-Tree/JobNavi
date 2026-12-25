@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { ApiError, fetchGardenRecruits, fetchGardenSummary } from '../../src/lib/api';
+import { UNAVAILABLE } from '../../src/lib/error-message';
 import { gardenToken } from '../../src/lib/session';
 import type { GardenRecruitItem, GardenSummary } from '../../src/lib/types';
 
@@ -21,7 +22,7 @@ export default async function GardenDashboardPage() {
     return (
       <main className="page">
         <p className="notice" role="alert">
-          ただいま利用できません。しばらくしてから、もう一度お試しください
+          {UNAVAILABLE}
         </p>
       </main>
     );
