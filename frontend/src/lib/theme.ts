@@ -2,6 +2,9 @@
 
 export type Theme = 'light' | 'dark';
 
+/** 切り替えの選択肢。'system' は OS に従う。 */
+export type ThemeChoice = Theme | 'system';
+
 /** 保存先のキー。`app/layout.tsx` の描画前のスクリプトも、同じキーを読む。 */
 export const THEME_KEY = 'jobnavi-theme';
 
@@ -44,7 +47,7 @@ export function chooseTheme(theme: Theme): void {
 }
 
 /** 利用者の選択。保存が無ければ、適用中の `data-theme`（保存できない環境で、このページの間だけ選んだもの）。それも無ければ 'system'（OS に従う）。 */
-export function themeChoice(): Theme | 'system' {
+export function themeChoice(): ThemeChoice {
   const applied = document.documentElement.dataset.theme;
   return storedTheme() ?? (isTheme(applied) ? applied : 'system');
 }
@@ -57,4 +60,10 @@ export function clearTheme(): void {
   } catch {
     // 保存できない環境では、このページの間だけ有効
   }
+}
+
+/** 切り替えで選んだものを反映する。'system' は選択の取り消し、それ以外は適用して保存。 */
+export function applyThemeChoice(choice: ThemeChoice): void {
+  if (choice === 'system') clearTheme();
+  else chooseTheme(choice);
 }

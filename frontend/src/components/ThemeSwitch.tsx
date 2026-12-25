@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { chooseTheme, clearTheme, themeChoice } from '../lib/theme';
-import type { Theme } from '../lib/theme';
+import { applyThemeChoice, themeChoice } from '../lib/theme';
+import type { ThemeChoice } from '../lib/theme';
 import { THEME_OPTIONS } from './themeOptions';
 
 /**
@@ -10,7 +10,7 @@ import { THEME_OPTIONS } from './themeOptions';
  * 保存値は、描画のあとに読む（サーバーの出力と同じ「システム」で始め、ハイドレーションのずれを避ける）。
  */
 export function ThemeSwitch() {
-  const [choice, setChoice] = useState<Theme | 'system'>('system');
+  const [choice, setChoice] = useState<ThemeChoice>('system');
 
   useEffect(() => {
     setChoice(themeChoice());
@@ -31,8 +31,7 @@ export function ThemeSwitch() {
             aria-label={option.label}
             title={option.label}
             onClick={() => {
-              if (option.value === 'system') clearTheme();
-              else chooseTheme(option.value);
+              applyThemeChoice(option.value);
               setChoice(option.value);
             }}
           >

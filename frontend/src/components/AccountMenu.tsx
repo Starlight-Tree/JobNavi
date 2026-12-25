@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { chooseTheme, clearTheme, themeChoice } from '../lib/theme';
-import type { Theme } from '../lib/theme';
+import { applyThemeChoice, themeChoice } from '../lib/theme';
+import type { ThemeChoice } from '../lib/theme';
 import { DisplayNameDialog } from './DisplayNameDialog';
 import { PersonIcon } from './icons';
 import { THEME_OPTIONS } from './themeOptions';
@@ -39,7 +39,7 @@ export function AccountMenu({ name, email, logout, image, loginHref, nav, profil
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const avatarUrl = signedIn && image && image.startsWith('https://') && image !== failedImage ? image : null;
   const [open, setOpen] = useState(false);
-  const [theme, setTheme] = useState<Theme | 'system'>('system');
+  const [theme, setTheme] = useState<ThemeChoice>('system');
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -98,8 +98,7 @@ export function AccountMenu({ name, email, logout, image, loginHref, nav, profil
                   title={option.label}
                   className="account-theme-option"
                   onClick={() => {
-                    if (option.value === 'system') clearTheme();
-                    else chooseTheme(option.value);
+                    applyThemeChoice(option.value);
                     setTheme(option.value);
                   }}
                 >

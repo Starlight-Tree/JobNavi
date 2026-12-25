@@ -2,7 +2,7 @@ import { useId } from 'react';
 import type { ReactNode } from 'react';
 
 /** 線画のアイコンの共通の枠。DocuNavi と同じく、アイコンのライブラリは使わず、線だけの SVG を直に置く。名前は、アイコンを入れるボタン・リンクの側が持つ（ここは読み上げの対象にしない）。 */
-function Line({ size, children }: { size: number; children: ReactNode }) {
+export function Line({ size, children }: { size: number; children: ReactNode }) {
   return (
     <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {children}
