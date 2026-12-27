@@ -202,7 +202,7 @@ GCP のプロジェクトの組み替え（請求先の紐づけの上限 5 に�
 
 - 生成の呼び出しは 1 回（`--tasks=1`、`maxRetries: 0`）。費用の実額は未確認。
 - 元の `imagen-app-2026` は、2026-12-19 に請求先の紐づけを外し、同じ日に削除した（削除の受付。2027-01-18 ごろまでは `gcloud projects undelete imagen-app-2026` で戻せる）。そこにあった関数 `budget-guard-disarm`（docunavi の予算の見張りを解除する試作。Secret に有効な版が無く、30 日呼ばれていなかった）は移さず、プロジェクトと一緒に消した。
-- このリポジトリの既定値（`jobs/image-gen/main.py` の `GOOGLE_CLOUD_PROJECT` の既定、`scripts/inspect-image-gen.sh` の `IMAGEN_PROJECT` の既定）も、同じ日に `genai-shared-2026` に直した。コードに既定のプロジェクト ID を書くこと自体は、保留のまま（ルートの `CLAUDE.md` の「保留中」）。
+- このリポジトリの既定値（`jobs/image-gen/main.py` の `GOOGLE_CLOUD_PROJECT` の既定、`scripts/inspect-image-gen.sh` の `IMAGEN_PROJECT` の既定）も、同じ日に `genai-shared-2026` に直した。コードに既定のプロジェクト ID を書くこと自体は、保留のまま（ルートの `CLAUDE.md` の「On hold」）。
 - 6 節の完了条件の現状（完了とは判断しない）: 条件 1: 2 節を更新した。条件 2: ダイジェストは上のとおり、ソースコミットは未確認（4 節のまま）。条件 3: `image-generation-job-mwnx4`。条件 4: 上の表。条件 5: 回収・目での確認・画面表示・費用の実額。条件 6: 7 節を直した。条件 7: 未了（8 節）。
 
 ## 4. ソースとデプロイの関係（混ぜない）

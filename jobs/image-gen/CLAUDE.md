@@ -1,31 +1,49 @@
-# jobs/image-gen/（画像生成の Cloud Run Job）
+# jobs/image-gen/ (image generation Cloud Run Job)
 
-全体の方針・禁止事項は、ルートの [CLAUDE.md](../../CLAUDE.md)。
+Repo-wide rules: root [CLAUDE.md](../../CLAUDE.md).
 
-**デプロイ済みのジョブ（ジョブ名・場所・イメージのダイジェスト・モデル・成功した実行）の正本は [docs/image-gen-resources.md](../../docs/image-gen-resources.md)。**
-このフォルダーのコードは、デプロイ済みのイメージの元のコードとは限らない（成功した実行は 2026-10-29、このフォルダーの最初のコミットは 2026-10-31）。
-既存のジョブを、ここのコード（`6c01342` を R2 に書き換えたもの）で上書きしない。デプロイ・モデルの変更・保存先の変更をしたら、台帳の更新までが完了条件。
+The ledger [docs/image-gen-resources.md](../../docs/image-gen-resources.md) is canonical for the deployed job (job name, location, image digest, model, successful runs).
 
-`main.py` 1 本と `Dockerfile` と `test_main.py`。Vertex AI の `google-genai` で、承認済みの plan（環境変数 `PLAN_JSON`）の自分のタスク番号の行（`document_id` `prompt` `aspect_ratio`）から 1 枚を生成し、
-**Cloudflare R2**（S3 互換 API、`boto3`）のバケット（環境変数 `R2_BUCKET`。2026-11-20 に、専用の `docunavi-hero` へ分離したと報告された。[台帳](../../docs/image-gen-resources.md) 3.4）へ `docunavi-hero/<資料ID>/<plan のハッシュ先頭 16 文字>.png` で書く。保存先は R2 が正規で、GCS は使わない（2026-11-02 の決定）。
-docunavi の `plan` が作る plan.json を使う（docunavi の `docs/image-generation-design.md`）。
-環境変数: `GOOGLE_CLOUD_PROJECT` `GOOGLE_CLOUD_LOCATION`（既定 `global`）`CLOUD_RUN_TASK_INDEX`（任意）。
-必須: `PLAN_JSON` `PLAN_SHA256`（`PLAN_JSON` の UTF-8 バイト列の SHA-256）`R2_BUCKET` `R2_ACCOUNT_ID`（32 桁の 16 進）`R2_TEMP_CREDENTIALS`（JSON: `access_key_id` `secret_access_key` `session_token` `expires_at`。`scripts/issue-r2-temp-credentials.py` が作る。残りが 5 分未満なら、生成の前に止まる）。
+- The code here is not necessarily the source of the deployed image (ledger §4). Never overwrite the existing job with this code (`6c01342` rewritten for R2).
+- After a deploy, a model change or a storage change, the work is complete only once the ledger is updated.
 
-- **実行すると課金される。** 動かさない。動かす必要があるときは、プロンプト・枚数・回数・概算費用を示して承認を得る。
-- **R2 への書き込みの決まり:**
-  - ジョブに渡すのは、`PutObject` と `HeadObject` だけを許可し、`docunavi-hero/` に限った一時キー（15〜30 分）。親トークンは渡さない。コードは `put_object` と `head_object` しか呼ばない（削除・一覧は呼ばない）。
-  - 先に `head_object` で保存済みか確かめ、あれば生成せずに終わる（終了コード 0）。書き込みは `If-None-Match: *`（412 は「保存済み・上書きしない」として終了コード 0）。既存のオブジェクトを上書きしない。
-  - 拡張子は `.png` 固定。`Content-Type` だけを画像のバイト列（PNG / JPEG / WebP）で決める。判定できなければ保存しない。
-  - ログはキーとバイト数だけ。署名付き URL・キー・トークンは出さない。DB にはキーも URL も保存しない（docunavi 側の決定）。
-  - 別のバケット・prefix（既存の求人サイト画像など）には書かない。`OUTPUT_PREFIX` はコードの定数で、環境変数にしない。
-- **plan が止める条件（API を呼ぶ前）:** `PLAN_SHA256` と `PLAN_JSON` の SHA-256 が違う、タスク番号が plan の範囲外、件数が 20 超または `max_images` 超、
-  入力が不正（`document_id` は数字のみ、`prompt` は 1000 文字以内、`aspect_ratio` は 1:1 / 16:9 / 4:3 / 3:2）。画像が 0 枚なら終了コード 1。
-- **テスト:** `test_main.py`（偽の S3・偽の genai。実 API・実 R2・通信なし）。`pip install -r requirements.txt pytest` の後、このフォルダーで `python -m pytest`。CI には入れていない。
-  boto3 の本物のクライアントで、エンドポイント・リージョン `auto`・`If-None-Match: *`・セッショントークン・追加チェックサム無しのヘッダーを、送信直前で止めて確かめる。実際の R2 に対する動作の確認の範囲（運用者の報告）は、[台帳](../../docs/image-gen-resources.md) 3.2・3.3・3.4・3.5。**このコードについて、台帳に記録が無い未確認:** 412 の応答（既存への書き込み）と `when_required` のチェックサム設定を、実 R2 で確かめた記録（台帳に無い）。分離後の新バケット（`docunavi-hero`）では、2026-12-19 の実行のログに保存の行が出た（報告。台帳 3.5）。回収と、目での確認は未実施。
-- バックエンド・フロントエンドからは参照されていない。このコードは、デプロイ済みと読める（報告。[台帳](../../docs/image-gen-resources.md) 4 節）。**ただし、ビルド元のコミットが無く、デプロイしたイメージがこのコードと同一かは未確認**（イメージ内の `/app/main.py` を読むまで）。成功した最初の実行（2026-10-29）は、別のイメージ（`imagen-fast-job`）で動いた。`PLAN_JSON` の環境変数の大きさの上限は未確認（1 件の plan なら小さい）。
-- **以下は今は変えない（保留中）。変えるときは、方針を示して承認を得てから:**
-  - Python の版（`Dockerfile` は 3.11。バックエンドは 3.13）
-  - モデル名（`gemini-3.1-flash-lite-image`。`frontend/scripts/generate-images/` は `gemini-nano-banana-2.1` で、別の経路〔Gemini の API キー + Batch〕）
-  - 既定のプロジェクト ID（コードに書かれている）。プロジェクト ID は登録語の検査（`scripts/check-sensitive-terms.sh`）の対象になりうる
-- `requirements.txt` は `google-genai==2.30.1` と `boto3==1.40.76` に固定（実モデル・実 R2 での動作は未確認。`google-cloud-storage` は外した）。
+## What it does
+
+- Files: `main.py`, `Dockerfile`, `test_main.py`.
+- With Vertex AI (`google-genai`), it generates one image from the row for its own task index (`document_id` `prompt` `aspect_ratio`) in an approved plan (environment variable `PLAN_JSON`).
+- It writes the image to a Cloudflare R2 bucket (S3-compatible API, `boto3`; environment variable `R2_BUCKET`, reported as moved to the dedicated `docunavi-hero`: ledger 3.4) at `docunavi-hero/<document ID>/<first 16 chars of the plan hash>.png`. R2 is the official storage; GCS is not used.
+- The plan is the plan.json made by docunavi's `plan` (docunavi's `docs/image-generation-design.md`).
+- Environment variables: `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` (default `global`), `CLOUD_RUN_TASK_INDEX` (optional).
+- Required: `PLAN_JSON`, `PLAN_SHA256` (SHA-256 of the UTF-8 bytes of `PLAN_JSON`), `R2_BUCKET`, `R2_ACCOUNT_ID` (32 hex digits), `R2_TEMP_CREDENTIALS` (JSON: `access_key_id` `secret_access_key` `session_token` `expires_at`; made by `scripts/issue-r2-temp-credentials.py`; with under 5 minutes left the job stops before generating).
+- `requirements.txt` pins `google-genai==2.30.1` and `boto3==1.40.76` (not verified against the real model or real R2).
+- Nothing in the backend or frontend references this code.
+
+## Rules
+
+- Running it is billed. Do not run it. If it must run, show the prompt, the number of images, the number of runs and the estimated cost, and get approval.
+- Give the job only a temporary key (15 to 30 minutes) that allows just `PutObject` and `HeadObject` and is limited to `docunavi-hero/`. Never pass the parent token. The code calls only `put_object` and `head_object` (never delete or list).
+- Check with `head_object` first; if the object exists, finish without generating (exit code 0). Write with `If-None-Match: *` (a 412 means "already saved, not overwritten": exit code 0). Never overwrite an existing object.
+- The extension is always `.png`. Only `Content-Type` is decided from the image bytes (PNG / JPEG / WebP). If the type cannot be determined, do not save.
+- Log only the key and the byte count. Never log signed URLs, keys or tokens. Neither the key nor the URL is stored in the DB (docunavi's decision).
+- Never write to another bucket or prefix (such as the existing job-site images). `OUTPUT_PREFIX` is a constant in the code, never an environment variable.
+- The plan check stops the job before any API call when: `PLAN_SHA256` differs from the SHA-256 of `PLAN_JSON`; the task index is outside the plan; there are more than 20 items or more than `max_images`; the input is invalid (`document_id` digits only, `prompt` at most 1000 characters, `aspect_ratio` one of 1:1 / 16:9 / 4:3 / 3:2). Zero images gives exit code 1.
+
+## Running tests
+
+- `pip install -r requirements.txt pytest`, then `python -m pytest` in this folder. Not in CI.
+- `test_main.py` uses a fake S3 and a fake genai: no real API, no real R2, no network. With a real boto3 client it stops each request just before sending and checks the endpoint, region `auto`, `If-None-Match: *`, the session token and the absence of extra checksum headers.
+
+## Unverified
+
+- Checked against real R2 (operator reports), including the new bucket `docunavi-hero` (a save line in a run log; retrieval and a visual check not done): ledger 3.2, 3.3, 3.4, 3.5.
+- Not recorded in the ledger for this code: a check against real R2 of the 412 response (writing to an existing object) and of the `when_required` checksum setting.
+- This code reads as deployed (report), but whether the deployed image is identical to it is unverified until `/app/main.py` inside the image is read (ledger §4).
+- The size limit of the `PLAN_JSON` environment variable is unverified (a one-item plan is small).
+
+## On hold
+
+Do not change these now. To change one, propose an approach and get approval first.
+
+- The Python version (`Dockerfile`: 3.11; `.python-version`: 3.13).
+- The model name (`gemini-3.1-flash-lite-image`; `frontend/scripts/generate-images/` uses `gemini-nano-banana-2.1` over a different route, a Gemini API key + Batch).
+- The default project ID written in the code. Project IDs can fall under the sensitive-terms check (`scripts/check-sensitive-terms.sh`).

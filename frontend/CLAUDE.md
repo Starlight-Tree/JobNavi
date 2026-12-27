@@ -1,54 +1,61 @@
-# frontend/（画面）
+# frontend/ (UI)
 
-全体の方針・禁止事項は、ルートの [CLAUDE.md](../CLAUDE.md)。画像の仕組みは [docs/image-storage.md](../docs/image-storage.md)。画面の調査の記録は [docs/ux-research.md](../docs/ux-research.md)。閲覧の記録・関連する求人・おすすめの仕様は [docs/recommendation.md](../docs/recommendation.md)。
+Repo-wide rules: root [CLAUDE.md](../CLAUDE.md). How images work: [docs/image-storage.md](../docs/image-storage.md). UI research record: [docs/ux-research.md](../docs/ux-research.md). View recording, related jobs and recommendations: [docs/recommendation.md](../docs/recommendation.md).
 
-Next.js 16（App Router）、React 19、TypeScript 7、Vitest 5。Node 24（`engines` は `^22.12.0 || ^24.0.0 || >=26.0.0`。基準は 24）。
+Next.js 16 (App Router), React 19, TypeScript 7, Vitest 5. Node 24 (`engines`: `^22.12.0 || ^24.0.0 || >=26.0.0`; the baseline is 24).
 
-## 構成
+## Layout
 
-| 場所 | 役割 |
+| Path | Role |
 |---|---|
-| `app/(site)/` | 公開側。求人検索（`page.tsx`。しぼり込み `FilterForm` は、DocuNavi の資料一覧と同じ、上の横並びのチップ。押すと複数選べる一覧が開く）と求人詳細（`recruits/[id]`）。左のサイドパネル（`AppSidebar`。DocuNavi と同じく、開いた表示と細い帯をボタンで切り替える。はじめは開いた状態で保存しない。開閉できるのは DocuNavi と同じ 1024px 以上。1023px 以下は上の横帯）と、アカウントのメニュー（`AccountMenu`。テーマの切り替えもここ） |
-| `app/(site)/diagnosis/` | 3 つの質問の診断（`/diagnosis`。ログイン不要）。GET のフォーム（`DiagnosisForm`）で、答えを URL のクエリ（`employment` `area` `occupation`）に入れる。順位づけは `src/lib/diagnosis.ts` の `rank()`（合った条件の数を数えるだけ。AI・学習は使わない）。対象は API の先頭 50 件、結果は上位 6 件 |
-| `app/(site)/@panel/` | 求人の詳細パネル（並行ルート）。一覧と診断の結果のカード（`SelectableCard`）を押すと、同じ URL（`/recruits/ID`）が一覧の右で開く（`(.)recruits/[id]`。インターセプト）。直接開く・再読み込みは全ページ（`recruits/[id]/page.tsx`）。中身は共通の `RecruitDetailView` |
-| `app/(auth)/` | 利用者のログイン（Google だけ。DocuNavi と同じ。はじめてのログインで登録される）。「Google でログイン」は、サーバーアクション（`googleLoginAction`）のフォーム。`/register` は `/login` へ移すだけ。サイドパネルは出さず、上の帯に「← 求人を探す」とテーマの切り替えだけ |
-| `app/api/auth/[...all]/` | Better Auth の入口（Google への行き来・Cookie・JWKS `/api/auth/jwks`）。Next.js の公式の組み込み方。設定が足りないときは 503。設定と DB 接続は `src/lib/auth.ts`（利用者の表は `auth_` 付き。`backend/migrations/0004_better_auth.sql`）。API へは、`src/lib/session.ts` の `userToken()` が `auth.api.getToken` で取る短命の JWT を、Bearer で渡す |
-| `app/garden/` | 園。ログイン、ダッシュボード、求人ごとの画像の管理（`recruits/[id]/images`）。サイドパネルは `(site)` と同じ部品（ログイン前は行き先を出さず、アカウントのメニューはテーマだけ） |
-| `src/actions/` | サーバーアクション（`'use server'`）。フォームの受け口で、検証してから API を呼ぶ |
-| `src/lib/` | `api.ts`（API の呼び出し。サーバー側だけ）、`session.ts`（Cookie）、`search.ts`（URL の条件）、`validation.ts` ほか |
-| `src/components/` | 部品。テストは同じ場所の `*.test.tsx` |
-| `public/images/generated/` | 生成済みの画像。Git 管理。`seed-images` の元ファイルでもある |
-| `scripts/generate-images/` | 画像の一括生成（Gemini の Batch API。課金される）。手順は同じ場所の README |
+| `app/(site)/` | Public side: job search (`page.tsx`) and job detail (`recruits/[id]`). Filters (`FilterForm`) are a row of chips at the top, as in DocuNavi's document list; a chip opens a multi-select list. Left sidebar (`AppSidebar`): a button switches it between open and a narrow rail, as in DocuNavi; it starts open and the state is not saved; collapsible only at 1024px and wider, a horizontal bar at the top at 1023px and narrower. Account menu (`AccountMenu`) also holds the theme switch |
+| `app/(site)/diagnosis/` | Three-question diagnosis (`/diagnosis`; no login). A GET form (`DiagnosisForm`) puts the answers in the URL query (`employment` `area` `occupation`). Ranking is `rank()` in `src/lib/diagnosis.ts` (counts matched conditions only; no AI or learning). It ranks the first 50 jobs from the API and shows the top 6 |
+| `app/(site)/@panel/` | Job detail panel (parallel route). Clicking a card (`SelectableCard`) in the list or the diagnosis results opens the same URL (`/recruits/ID`) to the right of the list (`(.)recruits/[id]`, an intercepting route). Opening it directly or reloading shows the full page (`recruits/[id]/page.tsx`). Both render `RecruitDetailView` |
+| `app/(auth)/` | Job seeker login: Google only, as in DocuNavi; the first login registers the user. 「Google でログイン」 is a server-action form (`googleLoginAction`). `/register` only redirects to `/login`. No sidebar; the top bar has only 「← 求人を探す」 and the theme switch |
+| `app/api/auth/[...all]/` | Better Auth entry point (Google round trip, cookies, JWKS at `/api/auth/jwks`). Returns 503 when the settings are missing. Settings and the DB connection: `src/lib/auth.ts` (user tables are prefixed `auth_`; `backend/migrations/0004_better_auth.sql`). For the API, `userToken()` in `src/lib/session.ts` gets a short-lived JWT with `auth.api.getToken` and sends it as a Bearer token |
+| `app/garden/` | Gardens: login, dashboard, per-job image management (`recruits/[id]/images`). Same sidebar component as `(site)` (before login it lists no destinations and the account menu has only the theme) |
+| `src/actions/` | Server actions (`'use server'`): they receive forms, validate, then call the API |
+| `src/lib/` | `api.ts` (API calls; server side only), `session.ts` (cookies), `search.ts` (URL conditions), `validation.ts` and others |
+| `src/components/` | Components. Tests sit beside them (`*.test.tsx`) |
+| `public/images/generated/` | Generated images, tracked in Git. Also the source files for `seed-images` |
+| `scripts/generate-images/` | Bulk image generation (Gemini Batch API; billed). Steps: the README there |
 
-## 守ること
+## Rules
 
-- **API はサーバー側（サーバーアクション・Server Component）から呼ぶ。** ブラウザーは API を直接呼ばないので、CORS に頼らない。ログインの印は Better Auth の HttpOnly の Cookie で、ブラウザーの JavaScript に渡さない。API へ渡すのは、そこから取る 15 分の JWT。園のログインは別（`hj_garden_session`。トークンは HttpOnly の Cookie）。
-- **`NEXT_PUBLIC_*` に秘密を入れない。** 今は 1 つも使っていない。バンドルに埋め込まれ、誰でも読める。環境変数は `API_BASE_URL` `IMAGE_PUBLIC_BASE_URL` `SESSION_COOKIE_SECURE` と、ログイン（Better Auth。画面のサーバーだけが読む）の `BETTER_AUTH_URL` `BETTER_AUTH_SECRET` `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` `DATABASE_URL`（api・migrate と同じ資格情報。表ごとの権限分けはしていないので、`auth_` の表だけを使うのは、コードの上の約束）。**どれも `NEXT_PUBLIC_` を付けない。画面のコンテナが DB を使うのは、ログインのためだけで、求人などのデータは API 経由で読む。**
-  `BETTER_AUTH_SECRET` は、決めたら変えない（理由と、変えたときの直し方はルートの `CLAUDE.md`）。migrate の前に画面を使うと、画面を再起動するまで直らない。握りつぶす例外は `lib/auth-log.ts` でログに 1 行出す。Cookie 名の接頭辞は `jobnavi`（既定の `better-auth` だと、同じ localhost の DocuNavi と取り合う）。
-- **園のセッション Cookie（`hj_garden_session`）の `Secure` は、`src/lib/cookie-secure.ts` の `sessionCookieSecure()` が決める。** 本番（`NODE_ENV=production`）は既定で `Secure`。外せるのは `SESSION_COOKIE_SECURE=false` と明示したときだけ（http で本番ビルド〔`next start`〕をローカルで動かすとき）。`true` はどの環境でも `Secure`。それ以外の値（`1`・`yes`・空文字）は明示とみなさず `NODE_ENV` に従う（打ち間違いで本番の `Secure` が外れないように）。開発（`next dev`・Compose の `frontend`）は既定で `Secure` なし。対象は園の Cookie だけで、Better Auth の Cookie（`jobnavi.*`）は別。
-- **`IMAGE_PUBLIC_BASE_URL` は API と同じ値にする。** `next.config.ts` が、外部画像の許可（`remotePatterns`）を、その配信元の `images/` だけに限る。広げない。
-- **`next.config.ts` の `agentRules: false` を外さない**（`next dev` が `AGENTS.md` を自動で作るのを止めている）。`logging.serverFunctions: false` も、メールなどを端末に出さないための設定。
-- **テーマ（ライト / ダーク / システム）は `src/lib/theme.ts` に集約する。** 色は `app/globals.css` の変数だけで決め、本体に色（`#xxxxxx`・`rgba`）を直書きしない（`theme.test.ts` が落とす）。ダークの値は、OS 追従（`@media`）と `:root[data-theme='dark']` の 2 か所に同じ内容で書く（これも `theme.test.ts` が一致を確かめる）。新しい色の変数は、ライトとダークの両方に足し、文字は WCAG AA（4.5:1）を満たす。保存先のキーは `jobnavi-theme`。描画前のスクリプト（`app/layout.tsx`）が同じキーを読む。
-- **求人の詳細パネル（`app/(site)/@panel/`）:** 1280px 以上は一覧の右に並ぶ非モーダル、1279px 以下は全画面のシート（`role="dialog"`）。境目は `RecruitPanel.tsx` の `WIDE` と `app/globals.css` の `@media` の 2 か所なので、変えるときは両方。カードを出す画面を `(site)` に足したら、同じ場所に空の `@panel/<パス>/page.tsx` を足す（足さないと、その画面でパネルを閉じても URL が戻らない）。
-- **一覧の下のページ送り（`PagerBar`）は `position: sticky` の固定バー**（`app/globals.css` の `.pager`）。`.results` の中に置き、最後のカードの直下で止まる。`?page=N` への通常のリンクで、0 件のときは出さない。重ね順は、しぼり込みの一覧（20）・詳細パネル（`--peek-z`）より下。
-- **閲覧の記録は、クライアント部品 `ViewBeacon` が `useEffect` から 1 回だけ、サーバーアクション `recordViewAction`（`src/actions/recruit-events.ts`）を呼ぶ。** 描画のときには呼ばない（プリフェッチ・ボットを数えないため）。全ページとパネルの両方に置く。未ログインは API を呼ばず、失敗は握りつぶす。同じ求人を 30 分以内に何度送っても、API が 1 件にまとめる。
-- **「関連する求人」「あなたへのおすすめ」は付随の表示。** 取れなければ節ごと出さず、画面は壊さない（`src/lib/load-related.ts` は例外を投げず、取れなければ `[]`）。順位づけと文の根拠は [docs/recommendation.md](../docs/recommendation.md)（機械学習は使っていない）。
-- **画面の検証は API の検証の代わりにならない。** `garden-images.ts` の形式・容量の検査は手前の確認で、本当の検査は API。
-- **`public/images/generated/recruits/` の画像を差し替える・生成し直すときは、`backend/demo_images.json` の `sha256` も同じ変更で更新する。** 一致しない画像は `seed-images` が使わない。
-- 画像の一括生成は課金される。実行の前に、枚数と概算費用を示して承認を得る（`--dry-run` は課金なし）。キー（`GEMINI_API_KEY`）は `scripts/generate-images/.env`（Git 管理外）か環境変数で渡し、表示しない。
-- 画面を変えたら、前例（`docs/ux-research.md`）にならって Playwright で確かめる。基準は幅 1280px。390px は横スクロールが出ないことの確認だけ。
+- Call the API from the server side (server actions, Server Components). The browser never calls the API directly, so do not rely on CORS.
+- The job seeker's login state is a Better Auth HttpOnly cookie, never handed to browser JavaScript. The API gets a 15-minute JWT derived from it. Garden login is separate (`hj_garden_session`; the token is in an HttpOnly cookie).
+- Never put a secret in `NEXT_PUBLIC_*` (it is bundled and readable by anyone). None is used today.
+- Environment variables: `API_BASE_URL` `IMAGE_PUBLIC_BASE_URL` `SESSION_COOKIE_SECURE`, plus the login ones read only by the UI server (Better Auth): `BETTER_AUTH_URL` `BETTER_AUTH_SECRET` `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` `DATABASE_URL`. None takes the `NEXT_PUBLIC_` prefix.
+- `DATABASE_URL` carries the same credentials as api and migrate. There are no per-table grants, so using only the `auth_` tables is a convention kept in code. The UI container uses the DB only for login; jobs and all other data go through the API.
+- Never change `BETTER_AUTH_SECRET` once it is set (reason and recovery: root `CLAUDE.md`). If the UI is used before `migrate`, it stays broken until the UI is restarted. Swallowed exceptions log one line through `src/lib/auth-log.ts`.
+- The Better Auth cookie prefix is `jobnavi` (the default `better-auth` would clash with DocuNavi on the same localhost).
+- `Secure` on the garden session cookie (`hj_garden_session`) is decided by `sessionCookieSecure()` in `src/lib/cookie-secure.ts`: on by default in production (`NODE_ENV=production`), removed only by an explicit `SESSION_COOKIE_SECURE=false` (for running a production build, `next start`, locally over http); `true` forces `Secure` in every environment; any other value (`1`, `yes`, empty) is not explicit and follows `NODE_ENV`, so a typo cannot drop `Secure` in production; off by default in development (`next dev`, the Compose `frontend`). It covers the garden cookie only, not the Better Auth cookies (`jobnavi.*`).
+- `IMAGE_PUBLIC_BASE_URL` must equal the API's value. `next.config.ts` limits external images (`remotePatterns`) to `images/` on that origin. Never widen it.
+- Never remove `agentRules: false` from `next.config.ts` (it stops `next dev` from generating `AGENTS.md` automatically). Keep `logging.serverFunctions: false` too: it keeps emails and the like out of the terminal.
+- Keep the theme (light / dark / system) in `src/lib/theme.ts`. Colors come only from the variables in `app/globals.css`: never hardcode a color (`#xxxxxx`, `rgba`) outside the variable definitions (`theme.test.ts` fails).
+- Write the dark values in two places with identical content: the OS-following `@media` block and `:root[data-theme='dark']` (`theme.test.ts` checks they match). Add a new color variable to both light and dark; text must meet WCAG AA (4.5:1).
+- The theme storage key is `jobnavi-theme`. The pre-paint script in `app/layout.tsx` reads the same key.
+- Job detail panel (`app/(site)/@panel/`): at 1280px and wider a non-modal beside the list, at 1279px and narrower a full-screen sheet (`role="dialog"`). The breakpoint is in two places, `WIDE` in `RecruitPanel.tsx` and `@media` in `app/globals.css`: change both.
+- When you add a screen with cards under `(site)`, add an empty `@panel/<path>/page.tsx` for it (otherwise closing the panel on that screen does not restore the URL).
+- The pager below the list (`PagerBar`) is a `position: sticky` bar (`.pager` in `app/globals.css`). It sits inside `.results` and stops right under the last card. It uses plain links to `?page=N` and is hidden when there are 0 results. It stacks below the filter list (20) and the detail panel (`--peek-z`).
+- View recording: the client component `ViewBeacon` calls the server action `recordViewAction` (`src/actions/recruit-events.ts`) exactly once, from `useEffect`. Never call it during render (prefetches and bots must not count). Place it on both the full page and the panel. When not logged in it calls no API; failures are swallowed. The API merges repeated views of one job within 30 minutes into one.
+- 「関連する求人」 and 「あなたへのおすすめ」 are secondary. If they cannot be loaded, omit the whole section and never break the page (`src/lib/load-related.ts` never throws; it returns `[]`). Ranking and the basis of the wording: [docs/recommendation.md](../docs/recommendation.md) (no machine learning).
+- UI validation never replaces API validation. The format and size checks in `garden-images.ts` are a first pass; the real check is the API.
+- When you replace or regenerate an image under `public/images/generated/recruits/`, update its `sha256` in `backend/demo_images.json` in the same change. `seed-images` skips images that do not match.
+- Bulk image generation is billed. Before running it, show the number of images and the estimated cost and get approval (`--dry-run` is free). Pass the key (`GEMINI_API_KEY`) through `scripts/generate-images/.env` (untracked) or an environment variable; never display it.
+- After changing the UI, check it with Playwright, following the precedent in `docs/ux-research.md`. The reference width is 1280px; at 390px only confirm there is no horizontal scroll.
 
-## テストと検査
+## Running tests
 
 ```bash
-# ホストで実行する（開発コンテナの作業ツリーでは npm ci しない。下の注意）
+# Run on the host (never npm ci in the dev container's working tree; see below)
 cd frontend
 npm ci
-npm test            # vitest（jsdom）。テストは src/ に同居（*.test.ts / *.test.tsx）
+npm test            # vitest (jsdom); tests sit beside the sources in src/ (*.test.ts / *.test.tsx)
 npm run build
-npm run typecheck   # build の後（.next/types を使う）
+npm run typecheck   # after build (uses .next/types)
 ```
 
-- `vitest.config.ts`: `environment: 'jsdom'`、`restoreMocks: true`、`src/test/setup.ts`。実 API・ネットワークを呼ばない。`fetch` は `vi.spyOn(globalThis, 'fetch')`、`next/headers` と `next/navigation` は `vi.mock` で差し替える。
-- `node_modules` と `.next` はホストと Compose のコンテナで分けている（ネイティブの依存が OS ごとに違うため）。開発コンテナからこのフォルダーで `npm ci` すると、ホストの `node_modules` を上書きしうる。別の場所にコピーして確かめる。
-- lint（eslint など）は未導入。
+- `vitest.config.ts`: `environment: 'jsdom'`, `restoreMocks: true`, `src/test/setup.ts`. Never call the real API or the network: spy on `fetch` with `vi.spyOn(globalThis, 'fetch')` and replace `next/headers` and `next/navigation` with `vi.mock`.
+- `node_modules` and `.next` are kept separate for the host and the Compose container (native dependencies differ per OS). `npm ci` in this folder from the dev container can overwrite the host's `node_modules`: copy the folder elsewhere to check.
+- No linter (eslint etc.) is set up.

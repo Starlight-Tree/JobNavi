@@ -177,7 +177,7 @@ if want backend; then
   if [[ -z "${TEST_DATABASE_URL:-}" ]]; then
     unavailable "backend: go test" "TEST_DATABASE_URL（Postgres 17）が未設定。無いと DB のテスト（ほぼ全部）が飛ばされるので、流さない"
   elif ! command -v go >/dev/null 2>&1; then
-    unavailable "backend: go test" "go が無い（backend/go.mod の版以上。backend/CLAUDE.md の「実行」を見る）"
+    unavailable "backend: go test" "go が無い（backend/go.mod の版以上。backend/CLAUDE.md の「Running tests」を見る）"
   elif [[ ! -x "$pg_bin/pg_dump" || ! -x "$pg_bin/pg_restore" ]]; then
     unavailable "backend: go test" "$pg_bin に pg_dump / pg_restore が無い（TestBackupAndRestoreRoundtrip が使う。無いとそのテストが飛ばされる）"
   else

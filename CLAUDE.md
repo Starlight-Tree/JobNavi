@@ -1,93 +1,103 @@
 # CLAUDE.md
 
-JobNavi（旧称: 星庭ジョブ。リポジトリ・ディレクトリ・Docker・DB の名前は、すべて jobnavi。旧名 hoshiniwajob への改名は 2026-11-21）。架空の宇宙の植物園・ガーデンの求人サイト（運営は架空の「星庭ワークス」）。データはすべてダミー。
-Go（`backend/`。標準ライブラリ + pgx。2026-11 に Python から置き換えた: [docs/go-migration.md](docs/go-migration.md)）、Next.js + TypeScript（`frontend/`）、Postgres 17（`db/`）、Docker Compose。入口は [README.md](README.md)（日本語は [README.ja.md](README.ja.md)）、開発・テスト・ダミーデータ・CI は [docs/development.md](docs/development.md)、
-画像・マイグレーション・バックアップ・R2 の詳細は [docs/image-storage.md](docs/image-storage.md)、画面の調査は [docs/ux-research.md](docs/ux-research.md)、
-資格情報・権限・MCP をプロジェクトごとに分ける方針は [docs/access-separation.md](docs/access-separation.md)。
-**Vertex AI の画像生成ジョブ（デプロイ済みの設定・成功した実行・モデル）の正本は [docs/image-gen-resources.md](docs/image-gen-resources.md)。** 会話の履歴やログを探す前に、これを読む。
-領域ごとの規約は `backend/` `frontend/` `jobs/image-gen/` `.devcontainer/` の各 `CLAUDE.md`、パス別の規則は `.claude/rules/`、読み取り専用の調査・レビュー担当は `.claude/agents/`、文書ごとの正本の表は [docs/CLAUDE.md](docs/CLAUDE.md)。
+Rules for AI agents working on JobNavi (formerly 星庭ジョブ / `hoshiniwajob`; every repo, directory, Docker and DB name is `jobnavi`): a job board for fictional space botanical gardens, run by the fictional 星庭ワークス. All data is dummy.
 
-## よく使うコマンド
+Stack: Go (`backend/`; standard library + pgx), Next.js + TypeScript (`frontend/`), Postgres 17 (`db/`), Docker Compose.
 
-| 目的 | コマンド |
+## Read before implementing
+
+- [README.md](README.md) (entry point; Japanese: [README.ja.md](README.ja.md))
+- [docs/development.md](docs/development.md): development, tests, dummy data, CI
+- [docs/image-storage.md](docs/image-storage.md): images, migrations, backups, R2
+- [docs/image-gen-resources.md](docs/image-gen-resources.md): the ledger (台帳), canonical for the Vertex AI image generation job (deployed settings, successful runs, model). Read it before searching chat history or logs.
+- [docs/access-separation.md](docs/access-separation.md): per-project separation of credentials, permissions and MCP
+- [docs/ux-research.md](docs/ux-research.md): UI research. [docs/go-migration.md](docs/go-migration.md): the Python-to-Go rewrite of the API
+- Area rules: `CLAUDE.md` in `backend/`, `frontend/`, `jobs/image-gen/`, `.devcontainer/`. Path rules: `.claude/rules/`. Read-only research and review agents: `.claude/agents/`. Which doc is canonical for what: [docs/CLAUDE.md](docs/CLAUDE.md).
+
+## Commands
+
+| Purpose | Command |
 |---|---|
-| 起動（ホストで） | `docker compose up -d --build`。画面 <http://localhost:3200>、API の死活確認 <http://localhost:8200/health>（FastAPI の `/docs` は、Go への置き換えで無くなった）。マイグレーションもダミーデータも流さない |
-| 初めての環境（空の DB） | `docker compose up -d db` → `run --rm migrate` → `run --rm seed` → `run --rm seed-images` → `up -d --build`（README の「Quick start」） |
-| バックエンドのテスト | `cd backend && TEST_DATABASE_URL=<Postgres の URL> go test -tags nodynamic -race -count=1 ./...`（Go 1.26 以上）。**`TEST_DATABASE_URL` が無いと DB のテスト（ほぼ全部）がスキップされる**。道具は `docker compose run --rm migrate\|seed\|seed-images\|search-index`、運営用の画像 CLI は `docker compose run --rm api images …`（[docs/go-migration.md](docs/go-migration.md)） |
-| フロントエンドの検査 | `cd frontend && npm ci && npm test && npm run build && npm run typecheck`（`typecheck` は `build` の後。**ホストで。開発コンテナの作業ツリーでは `npm ci` を実行しない**: `.claude/rules/frontend.md`） |
-| 検査（まとめて） | `scripts/verify.sh [段]`（段: backend / frontend / lint / scripts / all）。CI に近い検査で、同じではない（違いはスクリプト冒頭）。流せない段は「未実行」、CI より弱い点は「注記」に出る。終了コードの意味は `scripts/verify.sh` の冒頭。流す前に、`verify.sh`・`scripts/`・テストの変更を `git diff` で見る（`.claude/settings.json` の許可で、確認なしで動く） |
-| 版の整合 | `scripts/check-versions.sh`（Python・Node の版が、各ファイルで揃っているか） |
-| 登録語の検査 | `scripts/check-sensitive-terms.sh [A..B]`（語は Git の管理外の `.git/sensitive-terms`。表示しない） |
+| Start (on the host) | `docker compose up -d --build`. UI <http://localhost:3200>, API health check <http://localhost:8200/health> (there is no `/docs` page). Runs no migrations and loads no dummy data |
+| New environment (empty DB) | `docker compose up -d db` → `run --rm migrate` → `run --rm seed` → `run --rm seed-images` → `up -d --build` (README "Quick start") |
+| Backend tests | `cd backend && TEST_DATABASE_URL=<Postgres URL> go test -tags nodynamic -race -count=1 ./...` (Go 1.26 or later). Without `TEST_DATABASE_URL` the DB tests (nearly all) are skipped |
+| Backend tools | `docker compose run --rm migrate\|seed\|seed-images\|search-index`. Ops image CLI: `docker compose run --rm api images …` ([docs/go-migration.md](docs/go-migration.md)) |
+| Frontend checks | `cd frontend && npm ci && npm test && npm run build && npm run typecheck` (`typecheck` after `build`). On the host; never run `npm ci` in the dev container's working tree (`.claude/rules/frontend.md`) |
+| All checks | `scripts/verify.sh [stage]` (stages: backend / frontend / lint / scripts / all). Close to CI, not identical: differences and exit codes are in the script header. Stages it cannot run are reported as 「未実行」, points weaker than CI as 「注記」. Before running, review changes to `verify.sh`, `scripts/` and tests with `git diff` (`.claude/settings.json` lets it run without a prompt) |
+| Version consistency | `scripts/check-versions.sh` |
+| Sensitive terms | `scripts/check-sensitive-terms.sh [A..B]` (the terms are in untracked `.git/sensitive-terms`; never display them) |
 
-## 構成（1 つのリポジトリに複数のサービス）
+## Layout
 
-| 場所 | 役割 | 版 |
+| Path | Role | Version |
 |---|---|---|
-| `backend/` | API（Go）。認証、求人、園、画像、マイグレーション、seed、運営用 CLI（同じバイナリ `api` のサブコマンド） | Go 1.26.10 |
-| `frontend/` | 画面（Next.js）。API は画面のサーバー側から呼ぶ。画像の一括生成の道具は `frontend/scripts/generate-images/` | Node 24 |
-| `db/` | 初期スキーマ（`schema.sql`）とマスタ（`seed_codes.sql`）。空のボリュームで初めて起動したときだけ流れる | Postgres 17 |
-| `jobs/image-gen/` | 画像生成の Cloud Run Job のコード（試作。`test_main.py` はあるが、CI には入れていない）。**デプロイ済みのジョブとは別物のことがある。正本は [台帳](docs/image-gen-resources.md)** | Python 3.11（**揃えていない。保留中**） |
-| `.devcontainer/` | 開発コンテナと、Docker のソケットプロキシ | |
-| `backups/` | DB のバックアップ。Git 管理外 | |
+| `backend/` | API (Go): auth, jobs, gardens, images, migrations, seed, ops CLI (subcommands of the one binary `api`) | Go 1.26.10 |
+| `frontend/` | UI (Next.js). Calls the API from its server side. Bulk image generation tool: `frontend/scripts/generate-images/` | Node 24 |
+| `db/` | Initial schema (`schema.sql`) and master data (`seed_codes.sql`). Applied only on the first start with an empty volume | Postgres 17 |
+| `jobs/image-gen/` | Code of the image generation Cloud Run Job (prototype; `test_main.py` exists but is not in CI). May differ from the deployed job: the ledger is canonical | Python 3.11 (not aligned; on hold) |
+| `.devcontainer/` | Dev container and the Docker socket proxy | |
+| `backups/` | DB backups. Untracked | |
 
-版の基準は `backend/go.mod`（Go 1.26.10）、`.python-version`（Python 3.13。ワークフローの検査と `scripts/` のテスト用）、`.node-version`（Node 24）。各ファイルとの整合は `scripts/check-versions.sh` が確かめる。
-開発コンテナの Node は feature `node:2` の既定で、24 に固定していない。実測は v26.13.1（2026-11-20、このコンテナの `node --version`）。基準の 24 と違うので、コンテナでの `npm` の結果は、ホスト・CI（24）と同じとは限らない。
+- Version sources: `backend/go.mod` (Go 1.26.10), `.python-version` (Python 3.13; for the workflow checks and the `scripts/` tests), `.node-version` (Node 24). `scripts/check-versions.sh` checks the other files against them.
+- The dev container's Node is the `node:2` feature default, not pinned to 24 (v26.13.1 measured 2026-11-20), so `npm` results there may differ from the host and CI (24).
 
-## 守ること（コードを書く前に）
+## Rules
 
-- **`.env`・`backups/`・`.git/sensitive-terms`（登録語）は読まない。** `.env` には R2 の認証情報が入りうる。`backups/` は個人情報を含みうる DB のダンプ。登録語は、実プロジェクト ID などを含みうる（検査は `scripts/check-sensitive-terms.sh` が行う）。旧 PHP の資料は 2026-11-20 に削除済みで、残す参考は [docs/legacy-reference.md](docs/legacy-reference.md)。
-  `grep -r .` や `find .` で潜らない（`git grep` / `git ls-files` を使う）。値を表示・ログ・コミットしない。
-- **認証情報は環境変数で渡す。** コード・文書・コミット・スクリーンショットに書かない。`STORAGE_S3_*` の値は特に。画面（`frontend/`）に渡す秘密は、ログイン（Better Auth）の `BETTER_AUTH_SECRET`・`GOOGLE_CLIENT_SECRET`・`DATABASE_URL` だけ（サーバー側の環境変数。`NEXT_PUBLIC_` を付けない）。`STORAGE_S3_*`・R2 の値など、ほかの秘密は渡さない。
-- **`BETTER_AUTH_SECRET` は、決めたら変えない。** DB の署名鍵（`auth_jwks`）と Google のトークンの暗号化に使っている。変えると全員がログアウトに見え、直すには `auth_jwks` の行を消す必要がある（承認が要る）。登録は `scripts/login-secrets.sh`（ユーザーが自分の端末で実行する。エージェントは実行せず、値を見ない）。
-- **ダミーデータの投入は `DEMO_DATA=allow` を渡した開発・テストの環境だけ。** `seed` と `seed-images` を本番の DB に向けない。Compose の `tools` の道具は `up` で起動しない。
-- **マイグレーションは番号付き SQL を足すだけ。** 適用済みのファイルを書き換えない（sha256 を記録していて、変わると止まる）。`DROP` / `TRUNCATE` は足さない。
-  `db/schema.sql` は 0001 の基準で、`baseline_fingerprint.json` と照合される。適用の前に、必ず DB のバックアップを取る（`docs/image-storage.md`）。
-- **`backend/go.sum` は直接編集しない。** `go mod tidy` で作り直す。依存を足すときは、先に確認する。ビルドは `-tags nodynamic`（WebP の共有ライブラリを探さない）。
-- **エラー本文は固定の文。** 例外の文字列やサーバーのパスを API の応答に含めない。
-- **権限は API が毎回確認する。** 園は、自分に紐づく求人と画像だけを扱える。他の園のものは 404（存在も分からない）。利用者と園は、アカウントもセッションも Cookie も別。
-- **実 API・課金・外部への書き込みは、事前に承認を得る。** 画像の一括生成（Gemini の Batch API）、R2 への書き込み、本番の DB・デプロイ。件数・回数・概算費用を先に示す。
-- **画像生成のデプロイ・モデルの変更・保存先の変更は、[台帳](docs/image-gen-resources.md)を更新するまで「完了」にしない。** 台帳の「6. 変更したときの完了条件」に従う。
-  デプロイした・実行した・生成に成功した・保存と回収ができた・画面に表示できた、は別々に記録する。成功版の識別は、イメージのダイジェストで行い、`latest` などのタグだけにしない。
-  確認は `scripts/inspect-image-gen.sh`（読み取り専用）。担当 AI は、日常の ID では `genai-shared-2026` を読めないので、利用者が実行する。
-- **ポートは 3200（画面）と 8200（API）。** 他のローカルのサービスと同時に動かすため。変えない。
-- 変更したら、触れた範囲のテストを実行してから報告する。確認できていないこと（Docker のビルド、本物のブラウザーなど）は、確認済みと書かない。
+- Never read `.env`, `backups/` or `.git/sensitive-terms`: they may hold R2 credentials, DB dumps with personal data, and registered terms such as real project IDs (`scripts/check-sensitive-terms.sh` does the checking). Do not crawl with `grep -r .` or `find .`; use `git grep` / `git ls-files`. Never display, log or commit their values.
+- Pass credentials through environment variables. Never write them in code, docs, commits or screenshots, `STORAGE_S3_*` values above all.
+- The only secrets given to the UI (`frontend/`) are the login (Better Auth) ones: `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_SECRET`, `DATABASE_URL` (server-side environment variables; no `NEXT_PUBLIC_` prefix). Give it no other secret (`STORAGE_S3_*`, R2 values).
+- Never change `BETTER_AUTH_SECRET` once it is set. It is used for the signing key in the DB (`auth_jwks`) and to encrypt the Google tokens: after a change everyone appears logged out, and the fix needs the `auth_jwks` rows deleted (approval required). It is registered with `scripts/login-secrets.sh`, which the user runs in their own terminal; agents never run it or see the values.
+- Load dummy data only in dev/test environments that pass `DEMO_DATA=allow`. Never point `seed` or `seed-images` at a production DB. The Compose `tools`-profile services do not start on `up`.
+- Migrations: only add numbered SQL files. Never rewrite an applied file (its sha256 is recorded; a change stops the runner). Never add `DROP` / `TRUNCATE`. `db/schema.sql` is the 0001 baseline, checked against `baseline_fingerprint.json`. Always back up the DB before applying ([docs/image-storage.md](docs/image-storage.md)).
+- Never edit `backend/go.sum` directly; regenerate it with `go mod tidy`. Ask before adding a dependency. Build with `-tags nodynamic` (no lookup of the WebP shared library).
+- Error bodies are fixed strings. Never put exception text or server paths in API responses.
+- The API checks permissions on every request. A garden can handle only the jobs and images tied to it; another garden's return 404 (existence is not revealed). Job seekers and gardens have separate accounts, sessions and cookies.
+- Get approval before real API calls, billing or external writes: bulk image generation (Gemini Batch API), R2 writes, production DB and deploys. Show item counts, call counts and estimated cost first.
+- An image generation deploy, model change or storage change is not "done" until the ledger is updated, following its 「6. 変更したときの完了条件」. Record separately: deployed, executed, generation succeeded, saved and retrieved, shown on screen. Identify the successful version by image digest, never by a tag such as `latest` alone. Check with `scripts/inspect-image-gen.sh` (read-only); the agent's everyday identity cannot read `genai-shared-2026`, so the user runs it.
+- Ports are 3200 (UI) and 8200 (API). Never change them (other local services run alongside).
+- After a change, run the tests for what you touched before reporting. Never report anything unverified (Docker build, a real browser) as verified.
 
-## 保留中（勝手に直さない。方針を示して承認を得てから）
+## On hold
 
-- `jobs/image-gen/`: Python の版（3.11）、モデル名（`gemini-3.1-flash-lite-image`。`frontend/scripts/generate-images/` は `gemini-nano-banana-2.1`）、
-  既定のプロジェクト ID がコードに書かれていること。
-- 画像生成の「下書き用」モデル（安いモデル）の選定: 記録が見つかっていない（台帳の 2.1 節）。**モデルの確定は保留中**（2026-11-02 の決定）。
+Do not fix these on your own. Propose an approach and get approval first.
 
-## 承認が要る操作（正本）
+- `jobs/image-gen/`: the Python version (3.11), the model name (`gemini-3.1-flash-lite-image`; `frontend/scripts/generate-images/` uses `gemini-nano-banana-2.1`), and the default project ID written in the code.
+- The choice of the "draft" (cheap) image generation model: no record has been found (ledger 2.1). The model is not settled.
 
-承認は、その操作だけに有効（前の承認は次に及ばない）。サブエージェントには任せない（[.claude/rules/parallel-work.md](.claude/rules/parallel-work.md)）。
+## Approval required
 
-| 操作 | 承認 | 強制の手段 |
+This table is canonical. An approval covers only that operation, never the next one. Never delegate these to subagents ([.claude/rules/parallel-work.md](.claude/rules/parallel-work.md)).
+
+| Operation | Approval | Enforced by |
 |---|---|---|
-| コミット | 要る（`git diff --staged` を見せてから）。`--no-verify` は使わない | 承認は文章。`--no-verify` と秘密の混入は `guard-git-write.py` が拒否 |
-| `git add -A` / `git add .` | 使わない（パスを指定する） | `guard-git-write.py` が拒否 |
-| プッシュ、`git reset`、`git restore` | 要る | `settings.json` の `ask` |
-| 強制プッシュ（`--force` など）・公開済み履歴の書き換え | 原則しない。ユーザーが明示して頼んだときだけ、対象と理由を示して | `ask` と `guard-git-write.py` の確認 |
-| `CLAUDE.md`・`.claude/`（規則・フック・権限・スキル）の変更 | 要る（差分を示してから） | `CLAUDE.md` は `settings.json` の `ask`。`.claude/` は Claude Code 本体の保護パス（公式文書による。実機は未確認） |
-| 実 API・課金、R2 への書き込み、本番の DB・デプロイ | 要る（件数・回数・概算費用を先に） | 文章 |
-| 本番の DB へのマイグレーションの適用 | 要る（操作ごと。DB のバックアップが先） | 文章 |
-| 開発・テストの DB への `migrate`、`seed` / `seed-images`（`DEMO_DATA=allow`） | 依頼があれば要らない（DB のバックアップが先。本番に向けない） | 文章。`seed` は `DEMO_DATA` が無いと拒否 |
-| gcloud・gh・wrangler・infisical・prisma・MCP の書き込み系 | 既定は実行せず、コマンドを提示する。ユーザーが明示して頼んだときだけ、示して承認を得てから実行 | フック（`guard-cloud-cli.py`・`guard-deploy-cli.py`）と `ask` |
-| 使われているか分からないファイル・データの削除、元に戻す操作 | ユーザーの明示的な指示があるまで実行しない | 文章 |
-| 新しいサービス・言語・フレームワーク・DB、保留中の項目、画像生成のモデル・保存先の変更 | 要る | 文章 |
-| 開発コンテナの作業ツリーでの `npm ci` | しない（ホストの `node_modules` を上書きしうる。ホストで行う） | `ask`（`Bash(*npm ci*)`。`bash -c '…'` などは通る） |
+| Commit | Required (show `git diff --staged` first). Never use `--no-verify` | Text. `guard-git-write.py` rejects `--no-verify` and secrets |
+| `git add -A` / `git add .` | Never (name the paths) | `guard-git-write.py` rejects |
+| Push, `git reset`, `git restore` | Required | `ask` in `settings.json` |
+| Force push (`--force` etc.), rewriting published history | Normally never. Only when the user explicitly asks; show the target and the reason | `ask` and a `guard-git-write.py` confirmation |
+| Changing `CLAUDE.md` or `.claude/` (rules, hooks, permissions, skills) | Required (show the diff first) | `CLAUDE.md`: `ask` in `settings.json`. `.claude/`: a protected path of Claude Code itself (per the official docs; not verified on a real machine) |
+| Real API calls and billing, R2 writes, production DB and deploys | Required (item counts, call counts, estimated cost first) | Text |
+| Applying migrations to the production DB | Required (per operation; DB backup first) | Text |
+| `migrate`, `seed` / `seed-images` (`DEMO_DATA=allow`) on dev/test DBs | Not needed when requested (DB backup first; never production) | Text. `seed` refuses without `DEMO_DATA` |
+| Write operations of gcloud, gh, wrangler, infisical, prisma, MCP | By default do not run; present the command. Only when the user explicitly asks: show it, get approval, then run | Hooks (`guard-cloud-cli.py`, `guard-deploy-cli.py`) and `ask` |
+| Deleting files or data whose use is unknown; undoing operations | Never until the user explicitly instructs | Text |
+| New service, language, framework or DB; on-hold items; image generation model or storage changes | Required | Text |
+| `npm ci` in the dev container's working tree | Never (it can overwrite the host's `node_modules`; run it on the host) | `ask` (`Bash(*npm ci*)`; `bash -c '…'` and the like get through) |
 
 ## Git
 
-- **コミットメッセージ:** Conventional Commits（`type(scope): 英語の命令形の要約`）。1 コミット 1 論理変更。本文に「なぜ」と確認の結果（限界も）を書く。
-- **運用:** `main` に直接コミット。ステージはパスを指定する（`git add -A` と `git add .` は使わない）。コミット前に `git diff --staged` で、意図しない変更が入っていないか確かめる。
-- **プッシュの前に、** 追加行の秘密情報と `scripts/check-sensitive-terms.sh origin/main..HEAD` を実行する（文章の規則。強制していない。プッシュは `ask` が毎回止めるので、そのとき実行する）。プッシュ・本番デプロイ・`git reset` / `git restore` の承認は、上の表。
-- **CI:** `.github/workflows/ci.yml`（`main` へのプッシュと PR。内容は [docs/development.md](docs/development.md)）。外部 API は呼ばない。デプロイは含まない。ローカルでは `scripts/verify.sh` が、CI に近い検査を流す（同じではない）。
+- Commit messages: Conventional Commits (`type(scope): imperative English summary`). One logical change per commit. In the body, write why and the verification results (limits included).
+- Commit directly to `main`. Stage by path. Before committing, check `git diff --staged` for unintended changes.
+- Before pushing, check the added lines for secrets and run `scripts/check-sensitive-terms.sh origin/main..HEAD` (a text rule, not enforced; `ask` stops every push, so run it then).
+- CI: `.github/workflows/ci.yml` (pushes to `main` and PRs; contents in [docs/development.md](docs/development.md)). It calls no external API and does not deploy.
 
-## 作業の進め方
+## Workflow
 
-- タスクで指定された範囲だけを編集する。範囲外に必要な変更があれば、勝手に直さず提案する。
-- 未コミットの差分は、頼まれない限り触らず、コミットにも含めない。
-- 新しいサービス・言語・フレームワーク・DB を足す前に、ユーザーに確認する。
-- 既存の文書は、新規作成より更新を優先する。この CLAUDE.md は短く保ち、詳細は領域の `CLAUDE.md` と `docs/` に置く。
-- wrangler・infisical・prisma の書き込み系は、フック `.claude/hooks/guard-deploy-cli.py` が確認に回す（docunavi と同じファイルのコピー。直すときは docunavi 側のテスト `tests/test_guard_deploy_cli.py` を先に直し、両方をそろえる）。止められたら回避せず、ユーザーに伝える。
+- Edit only the scope the task names. If something outside it needs changing, propose it; do not change it.
+- Leave uncommitted changes alone unless asked, and never include them in a commit.
+- Prefer updating an existing doc over creating a new one. Keep this file short; details go in the area `CLAUDE.md` files and `docs/`.
+- wrangler, infisical and prisma write commands are sent to confirmation by the hook `.claude/hooks/guard-deploy-cli.py`. It is a copy of DocuNavi's file: to change it, first fix DocuNavi's test `tests/test_guard_deploy_cli.py`, then keep both copies identical. If it blocks you, do not work around it; tell the user.
+
+## Languages
+
+- `CLAUDE.md` files: English, under 150 lines each.
+- Commit summaries: English (see Git).

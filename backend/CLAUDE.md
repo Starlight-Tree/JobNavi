@@ -1,34 +1,39 @@
-# backend/（API）
+# backend/ (API)
 
-全体の方針・禁止事項は、ルートの [CLAUDE.md](../CLAUDE.md)。置き換えの経緯・範囲・確かめ方は [docs/go-migration.md](../docs/go-migration.md)。画像・マイグレーション・バックアップの詳細は [docs/image-storage.md](../docs/image-storage.md)。
+Repo-wide rules: root [CLAUDE.md](../CLAUDE.md). Scope and verification of the Python-to-Go rewrite: [docs/go-migration.md](../docs/go-migration.md). Images, migrations, backups: [docs/image-storage.md](../docs/image-storage.md).
 
-Go 1.26（`go.mod`）。標準ライブラリ + `pgx`（生の SQL。ORM・マイグレーションの道具は使わない）。1 つの `package main` に平らに置く。ビルドは **`-tags nodynamic`**（WebP は共有ライブラリを探さず、組み込みの libwebp だけを使う）。依存は `go.mod`・`go.sum`（直接編集しない。`go mod tidy`）。新しい依存は、先に確認する。
+- Go 1.26 (`go.mod`). Standard library + `pgx` (raw SQL; no ORM, no migration tool). One flat `package main`.
+- Build with `-tags nodynamic` (WebP uses only the built-in libwebp; no shared-library lookup).
+- Dependencies: `go.mod` / `go.sum`. Never edit them directly (`go mod tidy`). Ask before adding a dependency.
+- File map: the 「構成」 table in [docs/go-migration.md](../docs/go-migration.md).
+- One binary, `api`: no argument or `serve` runs the API; the other subcommands are `migrate` `seed` `seed-images` `images` `search-index` `embed-recruits` `healthcheck`.
 
-## ファイル
+## Rules
 
-[docs/go-migration.md](../docs/go-migration.md) の「構成」の表。1 つのバイナリ `api` が、引数なしか `serve` で API、ほかはサブコマンド（`migrate` `seed` `seed-images` `images` `search-index` `embed-recruits` `healthcheck`）。
+- Always pass SQL values as parameters. Only fixed fragments (table names, the skeleton of a condition) may be concatenated. pgx runs in Exec mode (`QueryExecModeExec`), so integer arguments are sent as `int8`: where the type is ambiguous (`make_interval(mins => …)`, `pg_advisory_xact_lock`), add a cast such as `$1::int`.
+- Register images only through `registerImage` (`image_service.go`). Garden uploads, the ops CLI and seed share its validation and registration. Never write to `images` by another path. The storage key is `images/<uuid>.<ext>`. Never overwrite a key with different content. Never create signed URLs.
+- Write the intent to the DB first, then touch storage. For a delete, settle the DB first, then remove the object. Never change this order (header of `image_service.go`).
+- Never register an image while holding `FOR UPDATE` on the garden row (`garden_accounts`): the `images` foreign key waits on it and the request hangs.
+- Migrations: only add `migrations/NNNN_name.sql` with a new number. Never rewrite an applied file; never add `DROP` / `TRUNCATE`. After changing `db/schema.sql`, check that `baseline_fingerprint.json` and `TestMigrate*` in `cli_test.go` still agree. SQL is embedded in the binary (`go:embed`): rebuild after adding a file.
+- The search view `recruit_search` never bundles rows by JOINing junction tables (arrays come from `ARRAY(SELECT …)`; 0008).
+- Keyword normalization lives in one place, the DB functions `search_fold` and `recruit_search_text` (0009). When one function calls another, prefix it with `public.` (`TestBackupAndRestoreRoundtrip` guards this).
+- The search engine (Meilisearch) is a copy and returns ids only. SQL always decides visibility, filters and permissions. The indexed columns (`engineSearchable`) must equal the columns `recruit_search_text` covers.
+- Error bodies are fixed strings. Never put exception text, paths or connection targets in responses or logs (`s.dbFailure` logs only the type). An auth failure must not reveal, by response time or wording, whether an email exists.
+- The response shape (field order, error text, 422, 405, CORS) is the same as the old Python API. To change it, regenerate `testdata/golden_read.json` and check the effect on the UI (`frontend/src/lib/types.ts`).
+- Check permissions in the SQL conditions. Never trust the UI. Another garden's items return 404.
+- Take a job seeker's ID only from the `sub` of a verified JWT (`users.auth_user_id`). Verify signatures only with the JWKS public keys (ES256 / RS256); never switch to a shared secret or `alg=none` (`jwt.go`).
+- Take `DEMO_DATA`, `STORAGE_S3_*` and other credentials only from environment variables. Never put them in logs or errors.
 
-## 守ること
-
-- **SQL の値は必ずパラメーターで渡す。** 文字列でつなげてよいのは、固定の断片（表名・条件の骨組み）だけ。pgx は Exec モード（`QueryExecModeExec`）なので、整数の引数は `int8` で渡る。型が曖昧な場所（`make_interval(mins => …)`・`pg_advisory_xact_lock`）は `$1::int` のように型を付ける。
-- **画像の登録は `registerImage`（`image_service.go`）を通す。** 園のアップロード、運営の CLI、seed が同じ検証・登録を使う。別の経路で `images` に書かない。保存キーは `images/<uuid>.<拡張子>`。同じキーへの別の内容の上書きはしない。署名付き URL は作らない。
-- **先に DB へ意図を書き、そのあとストレージを触る。** 削除は先に DB を確定してから実体を消す。この順を変えない（`image_service.go` の冒頭）。**法人の行（`garden_accounts`）の `FOR UPDATE` を持ったまま画像を登録しない**（`images` の外部キーが待たされて止まる）。
-- **マイグレーション:** `migrations/NNNN_名前.sql` を新しい番号で足すだけ。適用済みを書き換えない・`DROP` / `TRUNCATE` を入れない。`db/schema.sql` を変えたら、`baseline_fingerprint.json` と `cli_test.go` の `TestMigrate*` の整合を確かめる。SQL はバイナリに埋め込む（`go:embed`）ので、足したら再ビルドする。
-- **検索用ビュー `recruit_search` は、中間表を JOIN して束ねない**（配列は `ARRAY(SELECT …)`。0008）。**キーワード検索の正規化は DB の関数 1 か所**（`search_fold`・`recruit_search_text`。0009。関数の中から別の関数を呼ぶときは `public.` を付ける。`TestBackupAndRestoreRoundtrip` が見張る）。検索エンジン（Meilisearch）は写しで、返すのは id だけ。表示中か・条件・権限は、いつも SQL が判定する。索引に入れる列（`engineSearchable`）は `recruit_search_text` の対象の列と同じにする。
-- **エラー本文は固定の文。** 例外の文字列・パス・接続先を応答にも、ログにも出さない（`s.dbFailure` は型だけをログに出す）。認証の失敗は、メールの有無が応答の速さや文面から分からないようにする。
-- **応答の形（項目の順・エラーの文・422・405・CORS）は、旧 Python の API と同じ。** 変えるときは `testdata/golden_read.json` を作り直し、画面（`frontend/src/lib/types.ts`）への影響を確かめる。
-- **権限の確認は SQL の条件で行う。** 画面を信用しない。他の園のものは 404。求職者の ID は、検証に通った JWT の `sub`（`users.auth_user_id`）だけから取る。署名は JWKS の公開鍵（ES256 / RS256）だけで検証し、共有秘密や `alg=none` へは切り替えない（`jwt.go`）。
-- `DEMO_DATA`、`STORAGE_S3_*` などの認証情報は、環境変数だけで受け取る。ログ・例外に出さない。
-
-## テスト・実行
+## Running tests
 
 ```bash
 cd backend
 TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/postgres go test -tags nodynamic -race -count=1 ./...
 ```
 
-- **`TEST_DATABASE_URL`（Postgres 17）が無いと DB のテスト（ほぼ全部）はスキップされる。** スキップのまま通っても、検証したことにならない。`TestBackupAndRestoreRoundtrip` は `/usr/lib/postgresql/17/bin/pg_dump` も要る（無いとスキップ。CI は入れて、スキップ 0 を確かめる）。
-- テストは、テンプレートの DB（`jobnavi_go_template`）を作り、テストごとに複製した DB（`jobnavi_go_t_*`）を使う。**同じサーバーの別の DB を DROP するので、`TEST_DATABASE_URL` は必ずテスト用のサーバーに向ける。**
-- 外部のサービスは呼ばない。S3 は偽のサーバー（`storage_test.go`）、Meilisearch は偽のサーバー（`search_test.go`）、JWKS は偽のサーバー（`testutil_test.go`）。画像はテスト用に作る。
-- 新しいテストは、対象のファイル名に合わせた `<対象>_test.go` に足す。
-- ホストに Go が無いときは、`golang:1.26.10` のコンテナで流せる（`docker run --rm -v "$PWD/..":/repo -w /repo/backend golang:1.26.10 go test …`）。
+- Without `TEST_DATABASE_URL` (Postgres 17) the DB tests (nearly all) are skipped. A run that passes with skips verifies nothing.
+- `TestBackupAndRestoreRoundtrip` also needs `/usr/lib/postgresql/17/bin/pg_dump` (skipped without it; CI installs it and checks for zero skips).
+- The tests create a template DB (`jobnavi_go_template`) and clone it per test (`jobnavi_go_t_*`). They DROP other DBs on the same server: always point `TEST_DATABASE_URL` at a test-only server.
+- No external service is called: S3, Meilisearch and JWKS are fake servers (`storage_test.go`, `search_test.go`, `testutil_test.go`). Images are made for the tests.
+- Put a new test in `<target>_test.go`, named after the file under test.
+- Without Go on the host, run in a `golang:1.26.10` container (`docker run --rm -v "$PWD/..":/repo -w /repo/backend golang:1.26.10 go test …`).
