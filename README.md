@@ -12,12 +12,50 @@ JobNavi (星庭ジョブ) is a fictional job board for botanical gardens on the 
 
 ## Features
 
-- **Job search.** Filters (employment type, area, station, occupation) live in the URL. Values of one kind are OR-ed, kinds are AND-ed; each filter shows its count, and selected filters are chips you can remove.
-- **Three-question diagnosis for job seekers.** `/diagnosis` needs no sign-in (it is linked from the sidebar and from the search page). It asks for an employment type, an area (each with a "no preference" choice) and an occupation (a select grouped by category). The answers go in the URL (a plain GET form, so it works without JavaScript and a result can be shared). The result lists up to six jobs that match at least one of the chosen conditions, most matches first (ties by job ID), each with a line saying which conditions matched, and a link to the job search with the same filters. It only counts matches, with no AI or learning, over the first 50 jobs the API returns.
-- **Separate logins for job seekers and gardens.** Separate accounts and cookies. Job seekers sign in with Google only, through Better Auth running inside the Next.js server (like DocuNavi; a first sign-in registers the account). Gardens use a password (argon2). Sessions are HttpOnly cookies. The API checks permissions in SQL on every request, and another garden's job is a 404.
-- **Image management by gardens.** Add images by drag and drop (with a preview before saving), reorder, set the hero image, delete. The API validates format, size and dimensions and re-encodes without location data ([docs/image-storage.md](docs/image-storage.md)).
-- **Swappable image storage.** The files live in storage (a folder in development, an S3-compatible Cloudflare R2 bucket for production), the links to jobs live in the DB, and `reconcile` reports any mismatch left by a failure.
-- **Numbered SQL migrations.** Applied files are checked by sha256 to detect edits, and the initial schema is checked against a fingerprint.
+- **Job search:** filters (employment type, area, station, occupation) live in the URL. Each option shows its count, and selected filters are chips you can remove. Keyword search can also rank by BM25 and embeddings (optional; [docs/development.md](docs/development.md)).
+- **Three-question diagnosis:** `/diagnosis` needs no sign-in and lists up to six jobs that match the answers, each with the conditions that matched.
+- **Related jobs and recommendations:** ranked from what job seekers viewed and from matching conditions ([docs/recommendation.md](docs/recommendation.md)).
+- **Separate logins for job seekers and gardens:** job seekers sign in with Google (Better Auth), gardens with a password (argon2). The API checks permissions in SQL on every request, and another garden's job is a 404.
+- **Image management by gardens:** add by drag and drop, reorder, set the hero image, delete. The API validates each file and re-encodes it without location data ([docs/image-storage.md](docs/image-storage.md)).
+- **Swappable image storage:** the files live in storage (a folder in development, or an S3-compatible bucket such as Cloudflare R2), the links to jobs live in the DB, and `reconcile` reports any mismatch.
+- **Numbered SQL migrations:** applied files are checked by sha256 to detect edits.
+
+## Development approach
+
+**AI-assisted development under written rules, with design records and tests.**
+
+- **Rules for the AI:** [CLAUDE.md](CLAUDE.md) lists what needs approval (commits, pushes, real APIs), and the hooks in `.claude/hooks/` reject risky commands.
+- **Design records:** the research behind the search screen ([docs/ux-research.md](docs/ux-research.md)) and the rewrite of the API from Python to Go ([docs/go-migration.md](docs/go-migration.md)).
+- **Verification:** Go tests on a throwaway Postgres 17 (CI fails if any test is skipped), plus frontend tests, build and typecheck.
+
+## Quick start
+
+Docker is required. On a new machine (empty DB), run `migrate`, `seed` and `seed-images` once each; `up` does not start them.
+
+```bash
+docker compose up -d db
+docker compose run --rm migrate       # migrations
+docker compose run --rm seed          # dummy jobs and accounts
+docker compose run --rm seed-images   # dummy images
+docker compose up -d --build
+```
+
+Open <http://localhost:3200> (API health: <http://localhost:8200/health>). The dummy garden account is local only: `hoshiniwa-garden@example.com` with the password `star-garden-demo`, at <http://localhost:3200/garden/login>. Job seekers sign in with Google, which needs an OAuth client.
+
+Google sign-in, the tests, and the rule never to change `BETTER_AUTH_SECRET` once it is set are in [docs/development.md](docs/development.md) (in Japanese).
+
+## How it works
+
+```mermaid
+flowchart LR
+    G["Garden uploads<br/>an image"] --> A["Go API<br/>checks format,<br/>size, dimensions"]
+    A --> E["Re-encodes it<br/>without location data"]
+    E --> S[("Storage<br/>folder or R2")]
+    E --> D[("Postgres<br/>which job shows it")]
+    S --> P["Public URL<br/>(the browser fetches)"]
+```
+
+An uploaded image always goes through the API, never straight to storage. The API accepts JPEG, PNG and WebP, re-encodes the file without EXIF or location data, and keeps the file in storage and its link to the job in the DB. Details: [docs/image-storage.md](docs/image-storage.md) (in Japanese).
 
 ## Architecture
 
@@ -30,42 +68,39 @@ flowchart LR
     B -->|fetches images| S
 ```
 
-The browser never calls the API directly; the server side of the UI (server actions, Server Components) does, sending the signed-in job seeker's short-lived JWT (Better Auth, ES256), which the API verifies against the JWKS served by the UI. Sessions are HttpOnly cookies. The UI container holds the same database credentials as the API (there are no per-table grants yet), but its code only uses the `auth_` tables (Better Auth); all app data still goes through the API. Images are fetched by the browser from a public URL.
-
-## Quick start
-
-Docker Compose runs the DB, the API and the UI. On a new environment (empty DB), run `migrate`, `seed` and `seed-images` once each (they are tools that `up` does not start). `seed` and `seed-images` load dummy data and refuse to run without `DEMO_DATA=allow` (the Compose file passes it).
-
-```bash
-docker compose up -d db
-docker compose run --rm migrate       # migrations
-docker compose run --rm seed          # dummy jobs and accounts
-docker compose run --rm seed-images   # dummy images
-docker compose up -d --build
-```
-
-- UI: <http://localhost:3200>, API health check: <http://localhost:8200/health> (the routes are defined in [backend/server.go](backend/server.go); the FastAPI `/docs` page went away with the Go rewrite, see [docs/go-migration.md](docs/go-migration.md))
-- Stop: `docker compose down`. To delete the DB as well: `docker compose down -v`
-- Dummy accounts (local only): garden `hoshiniwa-garden@example.com`, password `star-garden-demo`, signing in at `/garden/login`. The dummy job seeker `hoshiniwa-user@example.com` has a password too, but the UI offers Google sign-in only. A Google account with the same verified email is linked to it on the first sign-in.
-- Google sign-in needs an OAuth client and three secrets; the steps are in [docs/development.md](docs/development.md) (in Japanese). Without them the login page says Google sign-in is not configured.
-- **Never change `BETTER_AUTH_SECRET` once it is set.** It encrypts the JWT signing key in `auth_jwks` and the Google tokens in `auth_account`. After a change everyone looks logged out and the UI log shows `Failed to decrypt private key`; recovering needs the `auth_jwks` rows deleted (ask first). Keep the secret together with the database backup (Infisical).
-
-Tests: `cd backend && TEST_DATABASE_URL=<Postgres URL> go test -tags nodynamic ./...` (Go 1.26 or later) and `cd frontend && npm ci && npm test && npm run build && npm run typecheck` (run on the host: `npm ci` inside the dev container's working tree would overwrite the host's `node_modules`). Without `TEST_DATABASE_URL`, the tests that need the DB are skipped.
+Docker Compose runs the DB, the API and the UI; there is no production deployment. The browser never calls the API directly: the server side of the UI does, sending the signed-in job seeker's short-lived JWT, which the API verifies. The browser fetches images from a public URL.
 
 ## Documentation
 
-The documents are written in Japanese.
+The documents are in Japanese.
+
+### Start here
 
 | Document | Contents |
 |---|---|
 | [docs/development.md](docs/development.md) | Layout and versions, tests, dummy data, migrations, CI |
-| [docs/image-storage.md](docs/image-storage.md) | How images work, settings, migrations, backup and restore, R2 |
+
+### Planning and requirements
+
+| Document | Contents |
+|---|---|
 | [docs/ux-research.md](docs/ux-research.md) | Research on the job search screen and the design chosen |
-| [docs/image-gen-resources.md](docs/image-gen-resources.md) | Settings and verification record of the image generation job (prototype) |
-| [docs/access-separation.md](docs/access-separation.md) | Per-project separation of credentials and permissions (dev container volumes, MCP, Infisical, GCP) |
-| [docs/go-migration.md](docs/go-migration.md) | Scope of the Python-to-Go rewrite of the API and how equivalence was checked |
+
+### Design
+
+| Document | Contents |
+|---|---|
+| [docs/image-storage.md](docs/image-storage.md) | How images work, settings, migrations, backup and restore, R2 |
 | [docs/recommendation.md](docs/recommendation.md) | How related jobs and recommendations are ranked, and the limits |
-| [CLAUDE.md](CLAUDE.md) | Development conventions (for AI agents; each folder has one too) |
+| [docs/access-separation.md](docs/access-separation.md) | Per-project separation of credentials and permissions |
+| [CLAUDE.md](CLAUDE.md) | Rules for AI coding agents (each folder has one too) |
+
+### Verification and records
+
+| Document | Contents |
+|---|---|
+| [docs/go-migration.md](docs/go-migration.md) | Scope of the Python-to-Go rewrite of the API and how equivalence was checked |
+| [docs/image-gen-resources.md](docs/image-gen-resources.md) | Settings and verification record of the image generation job (prototype) |
 
 ## About this repository
 

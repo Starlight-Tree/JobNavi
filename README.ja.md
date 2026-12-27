@@ -12,12 +12,50 @@
 
 ## 特徴
 
-- **求人検索。** 条件（雇用形態・エリア・乗り場・職種）は URL に持ちます。同じ種類の中は OR、種類の間は AND で、条件ごとの件数を出し、選んだ条件はチップで外せます。
-- **求職者向けの 3 問の診断。** `/diagnosis` はログイン不要です（サイドバーと検索画面からリンクします）。雇用形態・エリア（どちらも「こだわらない」を選べます）・職種（カテゴリーごとにまとめた選択欄）を尋ねます。答えは URL に入ります（単純な GET フォームなので、JavaScript なしでも動き、結果を共有できます）。結果は、選んだ条件の 1 つ以上に合う求人を最大 6 件、合う数が多い順（同数は求人 ID 順）に並べ、それぞれにどの条件が合ったかの 1 行と、同じ条件で求人検索を開くリンクを付けます。数えるだけで、AI も学習も使わず、API が返す先頭 50 件の求人が対象です。
-- **求職者と園の別々のログイン。** アカウントも Cookie も別です。求職者は Google でのログインだけ（DocuNavi と同じ Better Auth を、画面のサーバー（Next.js）の中で動かします。はじめてのログインで登録されます）。園はパスワード（argon2）。セッションは HttpOnly の Cookie。権限は API が毎回 SQL の条件で確かめ、他の園の求人は 404 です。
-- **園による画像の管理。** 求人の画像をドラッグ＆ドロップで追加（保存前にプレビュー）・並べ替え・ヒーロー指定・削除できます。検証（形式・容量・寸法）と、位置情報を除く再エンコードは API が行います（[docs/image-storage.md](docs/image-storage.md)）。
-- **画像の置き場を差し替えられる。** 本体はストレージ（開発はフォルダー、本番は S3 互換の Cloudflare R2 を想定）、求人との対応は DB に置き、途中で失敗しても食い違いを `reconcile` で報告できます。
-- **番号付き SQL のマイグレーション。** 適用済みのファイルは sha256 で改ざんを検出し、初期スキーマは指紋と照合します。
+- **求人検索:** 条件（雇用形態・エリア・乗り場・職種）は URL に持ちます。選択肢ごとに件数を出し、選んだ条件はチップで外せます。キーワードの検索は、言葉の順位（BM25）と意味の近さを合わせて並べることもできます（任意。[docs/development.md](docs/development.md)）。
+- **3 問の診断:** `/diagnosis` はログイン不要です。答えに合う求人を最大 6 件、どの条件が合ったかと一緒に出します。
+- **関連する求人とおすすめ:** 求職者が見た求人と、条件の一致から順位をつけます（[docs/recommendation.md](docs/recommendation.md)）。
+- **求職者と園の別々のログイン:** 求職者は Google（Better Auth）、園はパスワード（argon2）です。権限は API が毎回 SQL の条件で確かめ、他の園の求人は 404 です。
+- **園による画像の管理:** ドラッグ＆ドロップで追加・並べ替え・ヒーロー指定・削除ができます。API がファイルを検証し、位置情報を除いて再エンコードします（[docs/image-storage.md](docs/image-storage.md)）。
+- **画像の置き場を差し替えられる:** 本体はストレージ（開発はフォルダー。Cloudflare R2 などの S3 互換にも置けます）、求人との対応は DB に置きます。食い違いは `reconcile` で報告できます。
+- **番号付き SQL のマイグレーション:** 適用済みのファイルは sha256 で書き換えを検出します。
+
+## 開発方針
+
+**AI 駆動開発です。AI への規則、設計の記録、テストで進め方を縛っています。**
+
+- **AI への規則:** [CLAUDE.md](CLAUDE.md) に、承認が要る操作（コミット・プッシュ・実 API など）を書き、`.claude/hooks/` のフックが危ないコマンドを止めます。
+- **設計の記録:** 求人検索の画面の調査（[docs/ux-research.md](docs/ux-research.md)）と、API を Python から Go に置き換えた記録（[docs/go-migration.md](docs/go-migration.md)）。
+- **検証:** 使い捨ての Postgres 17 での Go のテスト（スキップが 1 件でもあれば CI が落ちます）、画面のテスト・ビルド・型検査。
+
+## クイックスタート
+
+Docker が要ります。初めての環境（空の DB）では、`migrate`、`seed`、`seed-images` を 1 回ずつ実行します（`up` では起動しません）。
+
+```bash
+docker compose up -d db
+docker compose run --rm migrate       # マイグレーション
+docker compose run --rm seed          # ダミーの求人とアカウント
+docker compose run --rm seed-images   # ダミーの画像
+docker compose up -d --build
+```
+
+<http://localhost:3200> を開きます（API の死活確認: <http://localhost:8200/health>）。ダミーの園のアカウントはローカル専用で、`hoshiniwa-garden@example.com`、パスワード `star-garden-demo`、<http://localhost:3200/garden/login> から入ります。求職者は Google でログインします（OAuth クライアントの登録が要ります）。
+
+Google でのログイン、テスト、`BETTER_AUTH_SECRET` を決めたら変えない決まりは、[docs/development.md](docs/development.md) にあります。
+
+## 仕組み
+
+```mermaid
+flowchart LR
+    G["園が画像を<br/>アップロード"] --> A["Go の API<br/>形式・容量・<br/>寸法を検証"]
+    A --> E["位置情報を<br/>除いて<br/>再エンコード"]
+    E --> S[("ストレージ<br/>フォルダー / R2")]
+    E --> D[("Postgres<br/>どの求人の<br/>画像か")]
+    S --> P["公開 URL<br/>（ブラウザーが<br/>取得）"]
+```
+
+アップロードした画像は、必ず API を通ります（ストレージへ直接は送りません）。API は JPEG・PNG・WebP だけを受け付け、EXIF と位置情報を除いて再エンコードし、本体をストレージに、求人との対応を DB に置きます。詳しくは [docs/image-storage.md](docs/image-storage.md)。
 
 ## アーキテクチャ
 
@@ -30,42 +68,39 @@ flowchart LR
     B -->|画像の取得| S
 ```
 
-ブラウザーは API を直接呼ばず、画面のサーバー側（サーバーアクション、Server Component）が API を呼びます。そのとき、ログイン中の求職者の短命の JWT（Better Auth が出す。ES256）を付け、API は、画面が配る JWKS の公開鍵で検証します。セッションは HttpOnly の Cookie です。画面のコンテナは、API と同じ DB の資格情報を持ちます（表ごとの権限分けは、まだしていません）。ただ、コードが使うのはログインの表（`auth_`）だけで、アプリのデータは、これまでどおり API 経由です。画像は、公開 URL からブラウザーが取得します。
-
-## クイックスタート
-
-Docker Compose で、DB・API・画面を動かします。初めての環境（空の DB）では、`migrate`、`seed`、`seed-images` を 1 回ずつ実行します（`up` では起動しない道具です）。`seed` と `seed-images` はダミーデータの投入で、`DEMO_DATA=allow` が無いと実行を拒否します（Compose の定義が渡します）。
-
-```bash
-docker compose up -d db
-docker compose run --rm migrate       # マイグレーション
-docker compose run --rm seed          # ダミーの求人とアカウント
-docker compose run --rm seed-images   # ダミーの画像
-docker compose up -d --build
-```
-
-- 画面: <http://localhost:3200>、API の死活確認: <http://localhost:8200/health>（経路の定義は [backend/server.go](backend/server.go)。FastAPI の `/docs` は、Go への置き換えで無くなった。[docs/go-migration.md](docs/go-migration.md)）
-- 止める: `docker compose down`。DB ごと消すなら `docker compose down -v`
-- ダミーのアカウント（ローカル専用）: 園 `hoshiniwa-garden@example.com`、パスワード `star-garden-demo`、`/garden/login` から入ります。ダミーの求職者 `hoshiniwa-user@example.com` にもパスワードはありますが、画面は Google でのログインだけです。確認済みの同じメールアドレスの Google アカウントで、はじめてログインしたとき、このアカウントに結ばれます。
-- Google でのログインには、OAuth クライアントと 3 つの値の登録が要ります（手順は [docs/development.md](docs/development.md) の「Google でのログイン」）。無いときは、ログイン画面に「Google でのログインは、まだ設定されていません」と出ます。
-- **`BETTER_AUTH_SECRET` は、決めたら変えません。** DB の `auth_jwks` の署名鍵と、`auth_account` の Google のトークンを暗号化しているためです。変えると、全員がログアウトに見え、画面のログに `Failed to decrypt private key` と出ます。直すには `auth_jwks` の行を消す必要があります（消す前に確認します）。DB のバックアップと一緒に、Infisical で持ちます。
-
-テスト: `cd backend && TEST_DATABASE_URL=<Postgres の URL> go test -tags nodynamic ./...`（Go 1.26 以上）と `cd frontend && npm ci && npm test && npm run build && npm run typecheck`（ホストで実行します。開発コンテナの作業ツリーで `npm ci` すると、ホストの `node_modules` を上書きすることがあります）。`TEST_DATABASE_URL` が無いと、DB を使うテストは飛ばされます。
+Docker Compose で、DB・API・画面を動かします。本番環境はありません。ブラウザーは API を直接呼ばず、画面のサーバー側が呼びます。そのとき、ログイン中の求職者の短命の JWT を付け、API が検証します。画像は、公開 URL からブラウザーが取得します。
 
 ## ドキュメント
 
 文書は日本語です。
 
+### まず読む
+
 | 文書 | 内容 |
 |---|---|
 | [docs/development.md](docs/development.md) | 構成と版、テスト、ダミーデータ、マイグレーション、CI |
-| [docs/image-storage.md](docs/image-storage.md) | 画像の仕組み、設定、マイグレーション、バックアップと復旧、R2 |
+
+### 企画・要件
+
+| 文書 | 内容 |
+|---|---|
 | [docs/ux-research.md](docs/ux-research.md) | 求人検索の画面の調査と採用した案 |
-| [docs/image-gen-resources.md](docs/image-gen-resources.md) | 画像生成ジョブ（試作）の設定と確認の記録 |
-| [docs/access-separation.md](docs/access-separation.md) | 権限と資格情報のプロジェクトごとの分離（開発コンテナのボリューム、MCP、Infisical、GCP） |
-| [docs/go-migration.md](docs/go-migration.md) | API を Python から Go に置き換えた範囲と、同じであることの確かめ方 |
+
+### 設計
+
+| 文書 | 内容 |
+|---|---|
+| [docs/image-storage.md](docs/image-storage.md) | 画像の仕組み、設定、マイグレーション、バックアップと復旧、R2 |
 | [docs/recommendation.md](docs/recommendation.md) | 関連する求人・おすすめの順位のつけ方と限界 |
-| [CLAUDE.md](CLAUDE.md) | 開発の規約（AI エージェント向け。各フォルダーにもあります） |
+| [docs/access-separation.md](docs/access-separation.md) | 権限と資格情報のプロジェクトごとの分離 |
+| [CLAUDE.md](CLAUDE.md) | AI コーディングエージェント向けの規則（各フォルダーにもあります） |
+
+### 検証・記録
+
+| 文書 | 内容 |
+|---|---|
+| [docs/go-migration.md](docs/go-migration.md) | API を Python から Go に置き換えた範囲と、同じであることの確かめ方 |
+| [docs/image-gen-resources.md](docs/image-gen-resources.md) | 画像生成ジョブ（試作）の設定と確認の記録 |
 
 ## このリポジトリについて
 
