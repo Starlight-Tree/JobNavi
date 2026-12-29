@@ -50,7 +50,7 @@ s3 で必要な設定が 1 つでも欠けると、API は起動に失敗する�
 **園（画面）**: <http://localhost:3200/garden> にログイン →「求人の画像」から求人を選び、画像をドロップ（または「ファイルを選ぶ」）→ プレビューを確認 →「公開する」。
 並べ替え・ヒーローにする・削除もここでできる。削除は、その場で消え、元に戻せない。
 
-**運営（CLI。DB と保存先の認証情報を持つ人だけ）**: コンテナの中で実行する（例: `docker compose run --rm api images list`）。
+**運営（CLI。DB と保存先の認証情報を持つ人だけ）**: 開発コンテナの中では `cd backend && go run -tags nodynamic . images list`、ルートの Compose では `docker compose run --rm api images list`。画像の保存先は別々（[development.md](development.md) の「起動」）なので、画像を足した方で流す。
 
 ```bash
 api images list [--status rejected]
@@ -107,6 +107,7 @@ docker compose exec -T db pg_restore -U jobnavi --no-owner -d jobnavi_restore < 
 
 ## 新しい環境（ダミー画像の復元）
 
+開発コンテナで動かすときの手順は、[development.md](development.md) の「起動」。ここはルートの Compose の手順。
 通常の `docker compose up` は、マイグレーションもダミーデータも流さない。新しい環境では、README の「クイックスタート」の順に、`migrate` → `seed` → `seed-images` を 1 回ずつ実行する（いずれも `profile: tools` の道具で、`up` では起動しない。`seed` と `seed-images` は `DEMO_DATA=allow` が無いと実行を拒否する）。ダミー画像の元ファイルは `frontend/public/images/generated/recruits/`（Git 管理。マニフェストは `backend/demo_images.json`。元ファイルの sha256 が一致しなければ使わない）。
 マニフェストは 30 件（引数なしの `seed` の求人に結ぶ 13 件と、`seed --extend` で足す求人の分 17 件）。求人が DB に無い画像は、登録せずに知らせる（どの求人にも結ばれない画像を作らないため）。`seed --extend` のあとに `seed-images` を再実行すると、その分が登録される。求人 1 と 7 は 2 枚、植物医は 3 枚で、ヒーローは位置 0 の 1 枚。
 同じことは単独でもできる（何度実行しても、画像も関連も増えない）。

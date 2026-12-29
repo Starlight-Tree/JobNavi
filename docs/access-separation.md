@@ -14,6 +14,10 @@ Infisical の権限と資格情報について、公式文書で確認したこ�
 6. コンテナごとに、必要な秘密だけを読めるようにする（開発コンテナのマシン ID を作るときは、開発用の秘密だけにする。GitHub App の鍵は別プロジェクトで、ユーザーのログインでだけ読む）。
    ただし、マシン ID を作って絞っても、コンテナにユーザーのログインが残っていると、届く範囲は、そのユーザーの範囲になりうる（推定。「Infisical の権限と資格情報」）。このコンテナは、ユーザーのログインを再ビルド後も残す設計（`.devcontainer/persist-infisical-login.sh`）で、コンテナの端末でのユーザーのログインと、専用のマシン ID で絞ることは、同時には成り立たない恐れがある（推定）。未解決。
 7. 書き込みは、コマンドごとに明示して、承認を得てから行う。
+8. 開発コンテナの中では、API と画面を動かす（2026-12-29 の決定）。そのため、開発コンテナは開発用の DB に届く。以前は、Docker のプロキシを挟んで、DB にも届かせていなかった（プロキシは外した）。
+   アプリの秘密は、コンテナ全体の環境変数には入れない。ホストの `scripts/dev-start.sh` が、ホストの人間の Infisical のログインで読み、起動する `scripts/dev.sh` にだけ渡す。`dev.sh` は、`GEMINI_API_KEY` を API のプロセスだけ、ログインの 3 つを画面のプロセスだけに渡す。
+   開発コンテナの中で `infisical login` はしない（ログインした人の、ほかのプロジェクトの秘密まで読めるため）。
+   限界: 同じコンテナの同じユーザー（vscode）で動くプログラムは、動いているプロセスの環境変数を読める。分けているのは、うっかり引き継がせないためで、エージェントから隠す仕組みではない。
 
 この方針の本体は、**プロジェクト専用のボリューム**です。認証情報（Claude Code のログイン、MCP の OAuth のトークン）と MCP の登録は、ボリュームの中にあります。
 ボリュームを他のプロジェクトと共有すると、方針 1 が破れます（以前は共有していて、DocuNavi 用の MCP の登録が、このプロジェクトからも見えていた）。
@@ -161,7 +165,7 @@ done
 1. GitHub App `jobnavi-agent-actions` を作る。権限は `Actions: Read and write` と `Metadata: Read-only` だけ。`JobNavi` のリポジトリだけにインストールする。
 2. App の ID と秘密鍵（PEM を base64 にしたもの）を、Infisical の `jobnavi-github-app`（環境 `prod`）に、`GITHUB_APP_ID` と `GITHUB_APP_PRIVATE_KEY_B64` として保存する。
    値は CLI の `--file` で渡す（`secrets set KEY=@file` はファイルを読まない）。
-3. コンテナのターミナルで `infisical login`（あなたのユーザー。鍵を読むのは、このログインだけ）。
+3. 鍵を読む `infisical login`（あなたのユーザー）。今の決まりでは、開発コンテナの中ではログインしない（方針 8）ので、`scripts/github-mcp-header.sh` の読み方は、GitHub App を作るときに決め直す（未決）。
 4. `GITHUB_MCP_PROJECT_ID=<プロジェクトの ID> bash scripts/github-mcp-header.sh --diagnose` で、前提を確かめる（標準出力は「OK」の 1 行だけ。トークンは作らない）。
 5. `GITHUB_MCP_PROJECT_ID=<プロジェクトの ID> bash .devcontainer/register-mcp.sh github` で登録する（プロジェクトの ID は秘密ではない）。
 

@@ -11,7 +11,7 @@
 #
 # CI と違う点（主なもの。合格しても「CI と同じ」とは言えない）:
 #   - 依存の導入（npm ci）、PG 17 クライアントの導入、backend イメージのビルドと「イメージの中でバイナリを動かす」検査はしない。
-#     frontend/node_modules は先に用意する（この作業ツリーで npm ci は実行しない: .claude/rules/frontend.md）。Go のモジュールは go が取る。
+#     frontend/node_modules は先に用意する（npm ci。開発コンテナでは scripts/dev.sh も入れる）。Go のモジュールは go が取る。
 #   - Node・Go の版: CI は .node-version（24）と backend/go.mod。ここが違えば、注記に出す（engines は 26 以上も許す）。
 #     Postgres サーバーの版（CI は 17）は見ない。TEST_DATABASE_URL の先が localhost でも、ssh のトンネル越しかどうかは見分けられない。
 #   - frontend の npm test は CI=true 付き（CI と同じ。it.only の残りを落とす）。build と typecheck には付けない。
@@ -204,7 +204,7 @@ fi
 # --- frontend -------------------------------------------------------------------------------
 if want frontend; then
   if [[ ! -x frontend/node_modules/.bin/vitest || ! -x frontend/node_modules/.bin/next || ! -x frontend/node_modules/.bin/tsc ]]; then
-    unavailable "frontend: test / build / typecheck" "frontend/node_modules が無い、または不完全（vitest・next・tsc のどれかが無い。別の場所で npm ci してから。この作業ツリーでは実行しない）"
+    unavailable "frontend: test / build / typecheck" "frontend/node_modules が無い、または不完全（vitest・next・tsc のどれかが無い。cd frontend && npm ci してから）"
   else
     want_node="$(tr -d '[:space:]' <.node-version)"
     have_node="$(node --version 2>/dev/null | sed 's/^v//')"

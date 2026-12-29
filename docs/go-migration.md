@@ -38,7 +38,7 @@ JobNavi の API（FastAPI + psycopg3）を Go に置き換えた記録。Go は 
 | `python -m app.seed_images --source-dir DIR` | `api seed-images --source-dir DIR` |
 | `python -m app.images_cli list\|register\|reject\|reconcile\|formfile` | `api images list\|register\|reject\|reconcile\|formfile` |
 | `python -m app.search_index [--status]` | `api search-index [--status]` |
-| `uvicorn --reload`（ファイルを変えると反映） | 無い。`docker compose up -d --build api` |
+| `uvicorn --reload`（ファイルを変えると反映） | 無い。`scripts/dev.sh` を起動し直す（ルートの Compose では `docker compose up -d --build api`） |
 | `http://localhost:8200/docs`（FastAPI の自動文書） | 無い。`/health` だけ。経路の定義は `backend/server.go` |
 | `pytest`（305 件） | `go test -tags nodynamic -race ./...`（`docs/development.md` の「テスト」） |
 

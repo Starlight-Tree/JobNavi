@@ -40,7 +40,9 @@ docker compose run --rm seed-images   # dummy images
 docker compose up -d --build
 ```
 
-Open <http://localhost:3200> (API health: <http://localhost:8200/health>). The dummy garden account is local only: `hoshiniwa-garden@example.com` with the password `star-garden-demo`, at <http://localhost:3200/garden/login>. Job seekers sign in with Google, which needs an OAuth client.
+Open <http://localhost:3210> (API health: <http://localhost:8210/health>). The dummy garden account is local only: `hoshiniwa-garden@example.com` with the password `star-garden-demo`, at <http://localhost:3210/garden/login>. Job seekers sign in with Google, which needs an OAuth client. Its redirect URI is registered for the development port 3200, so Google sign-in is not expected to work from this quick start (port 3210).
+
+Development happens in the dev container (`.devcontainer/`, "Reopen in Container" in VS Code). Inside it, `scripts/dev.sh` serves the same screens at <http://localhost:3200>.
 
 Google sign-in, the tests, and the rule never to change `BETTER_AUTH_SECRET` once it is set are in [docs/development.md](docs/development.md) (in Japanese).
 
@@ -61,8 +63,8 @@ An uploaded image always goes through the API, never straight to storage. The AP
 
 ```mermaid
 flowchart LR
-    B[Browser] --> F["Next.js<br/>frontend (:3200)"]
-    F -->|"called from the server side"| A["Go API<br/>backend (:8200)"]
+    B[Browser] --> F["Next.js<br/>frontend (:3210)"]
+    F -->|"called from the server side"| A["Go API<br/>backend (:8210)"]
     A --> DB[("Postgres 17")]
     A -->|saves images| S[("Storage<br/>folder / Cloudflare R2")]
     B -->|fetches images| S
@@ -78,7 +80,7 @@ The documents are in Japanese.
 
 | Document | Contents |
 |---|---|
-| [docs/development.md](docs/development.md) | Layout and versions, tests, dummy data, migrations, CI |
+| [docs/development.md](docs/development.md) | Layout and versions, startup, tests, dummy data, migrations, CI |
 
 ### Planning and requirements
 

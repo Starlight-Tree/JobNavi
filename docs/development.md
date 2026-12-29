@@ -10,18 +10,45 @@ README の Quick start の続き。ローカルでの開発・テスト・ダミ
 | `frontend/` | 画面（Next.js、TypeScript） | Node 24 |
 | `db/` | 初期スキーマ（`schema.sql`）とマスタ（`seed_codes.sql`）。空のボリュームで初めて起動したときだけ流れる | Postgres 17 |
 | `jobs/image-gen/` | 画像生成の Cloud Run Job（試作。[docs/image-gen-resources.md](image-gen-resources.md)） | Python 3.11 |
-| `.devcontainer/` | 開発コンテナと、Docker のソケットプロキシ | |
+| `.devcontainer/` | 開発コンテナ（API と画面を、この中で動かす） | |
 
-版の基準は `backend/go.mod`・`.python-version`（ワークフローの検査と `scripts/` のテスト用）・`.node-version`。`scripts/check-versions.sh` が、Dockerfile（`backend/Dockerfile`・`e2e/web.Dockerfile`）・Compose・`engines`・CI と揃っているかを確かめる。
-ポートは画面 3200、API 8200（ほかのローカルのサービスと同時に動かすため、固定）。
-Compose の `frontend` は、起動のときに依存を `npm ci` で入れる（`package-lock.json` のとおりに入れ、ロックは書き換えない）。`package.json` と `package-lock.json` が前に入れたときと同じなら飛ばす（再起動のたびに入れ直さない）。依存を変えたら、ホストで `package-lock.json` まで更新してから `docker compose restart frontend`（食い違っていると、`npm ci` が止まってログに出る）。
+版の基準は `backend/go.mod`・`.python-version`（ワークフローの検査と `scripts/` のテスト用）・`.node-version`。`scripts/check-versions.sh` が、Dockerfile（`backend/Dockerfile`・`e2e/web.Dockerfile`）・Compose・開発コンテナの Node・`engines`・CI と揃っているかを確かめる。
+
+## 起動
+
+ふだんの開発では、API と画面を、開発コンテナの中のプロセスとして動かす。画面は <http://localhost:3200>、API は <http://localhost:8200/health>（ほかのローカルのサービスと同時に動かすため、固定）。
+
+```bash
+# 秘密を渡して起動する（ホストの端末で。開発コンテナは先に起動しておく）
+scripts/dev-start.sh <Infisical のプロジェクト ID>
+# 秘密なしで起動する（開発コンテナの中で）
+scripts/dev.sh
+```
+
+- `scripts/dev.sh` は、マイグレーションを流し、API をビルドして起動し、画面の開発サーバー（`next dev`）を起動する。Ctrl+C で両方止まる。画面は保存すると反映される。Go を変えたら起動し直す。
+- 秘密は `GEMINI_API_KEY`（ハイブリッド検索）と、ログインの 3 つ（`BETTER_AUTH_SECRET`・`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`）。`scripts/dev-start.sh` が、ホストの Infisical のログインで読み、名前だけを `docker exec -e` に渡す。無い秘密の機能（Google でのログイン、ハイブリッド検索）は、なしで起動する。開発コンテナの中では Infisical にログインしない（[access-separation.md](access-separation.md)）。
+- 依存は、`package.json` と `package-lock.json` が前に入れたときと同じなら入れ直さない。`frontend/node_modules` と `frontend/.next` は開発コンテナ専用のボリュームなので、中で `npm ci`・`npm run build` をしても、ホストの物とは混ざらない。
+- 画像の保存先は、開発コンテナ専用のボリューム（`/data/media`）。空のときだけ、ルートの Compose のボリューム（`jobnavi_dev-media`。読み取り専用で見える）から写す。DB は共用なので、写したあとに片方で足した画像は、もう片方では表示されない。
+- **DB が空のとき**は、開発コンテナの中で次を 1 回ずつ流してから、`scripts/dev.sh` を起動する（`dev.sh` は、ダミーデータを入れない）。
+
+  ```bash
+  cd backend
+  go run -tags nodynamic . migrate
+  DEMO_DATA=allow go run -tags nodynamic . seed
+  DEMO_DATA=allow go run -tags nodynamic . seed-images --source-dir ../frontend/public/images/generated/recruits
+  ```
+
+### ルートの Compose で動かす（README の「クイックスタート」）
+
+API と画面を別々のコンテナで動かす形も残してある。ポートは画面 3210、API 8210 で、開発コンテナの画面と同時に動かせる（DB は同じ）。
+`frontend` は、起動のときに依存を `npm ci` で入れる（`package-lock.json` のとおりに入れ、ロックは書き換えない）。`package.json` と `package-lock.json` が前に入れたときと同じなら飛ばす（再起動のたびに入れ直さない）。依存を変えたら、`package-lock.json` まで更新してから `docker compose restart frontend`（食い違っていると、`npm ci` が止まってログに出る）。
 
 ## テスト
 
 ```bash
 cd backend && TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/postgres go test -tags nodynamic -race -count=1 ./...
 
-cd frontend && npm ci && npm test && npm run build && npm run typecheck   # typecheck は build の後。ホストで実行する（開発コンテナの作業ツリーでは npm ci しない）
+cd frontend && npm ci && npm test && npm run build && npm run typecheck   # typecheck は build の後
 ```
 
 上の検査と、版の整合・compose の構文・`scripts/` のテストを、まとめて流すには `scripts/verify.sh [段]`（段: `backend` `frontend` `lint` `scripts` `all`）。
@@ -53,6 +80,8 @@ docker compose run --rm seed seed --extend           # 求人を 30 件構成（
 docker compose run --rm seed seed --reset --extend   # 入れ直して 30 件にする
 ```
 
+開発コンテナの中では、`cd backend && DEMO_DATA=allow go run -tags nodynamic . seed --reset` の形で流す（`--extend` も同じ）。
+
 `--extend` は、足りない分だけ足し、何度実行しても増えない。既存の求人・アカウントは変えない。引数なしの `seed` は 12 件。先に開発 DB のバックアップを取る（[docs/image-storage.md](image-storage.md)）。
 園の会員登録の画面・API は無く、園のアカウントは `seed` で作る。
 
@@ -66,22 +95,24 @@ docker compose run --rm migrate migrate --dry-run   # 事前検査だけ
 docker compose run --rm migrate                                   # 適用
 ```
 
+開発コンテナの中では、`cd backend && go run -tags nodynamic . migrate --status` の形で流す（`--dry-run` も同じ）。`scripts/dev.sh` は、起動のたびに `migrate` を流す（適用済みなら何もしない）。
+
 ## Google でのログイン
 
-- Google でのログインには、Google Cloud Console で作る OAuth クライアント（種類: ウェブ。コマンドや API は無い）が要る。リダイレクト URI は `http://localhost:3200/api/auth/callback/google`。
-- そのあと、`scripts/login-secrets.sh <Infisical のプロジェクト ID>` で 3 つの値を登録する（クライアント ID とシークレットは、画面に出さずに入力する。`BETTER_AUTH_SECRET` はその場で 1 回だけ作り、作り直さない）。起動は `infisical run --projectId <プロジェクト ID> --env dev -- docker compose up -d`。
-- Infisical を使わないときは、`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`・`BETTER_AUTH_SECRET`（32 文字以上のランダムな値。例: `openssl rand -base64 32`）を `.env`（Git に入れない）に書き、`docker compose up -d` する。
-- 画面を使う前に `migrate`（マイグレーション 0004 が `auth_` の表を足す）を 1 回流す。先に画面を使ったときは、`frontend` コンテナを再起動する。
-- 値が無いときは、ログイン画面に「Google でのログインは、まだ設定されていません」と出る。シークレットは画面のコンテナ（Better Auth）が持ち、API には渡さない。
+- Google でのログインには、Google Cloud Console で作る OAuth クライアント（種類: ウェブ。コマンドや API は無い）が要る。リダイレクト URI は `http://localhost:3200/api/auth/callback/google`（開発コンテナの画面）。ルートの Compose（3210）でもログインするなら、`http://localhost:3210/api/auth/callback/google` も登録する（登録していなければ、3210 ではログインできない見込み。未確認）。
+- そのあと、`scripts/login-secrets.sh <Infisical のプロジェクト ID>` で 3 つの値を登録する（クライアント ID とシークレットは、画面に出さずに入力する。`BETTER_AUTH_SECRET` はその場で 1 回だけ作り、作り直さない）。どちらもホストの端末で流す。起動は `scripts/dev-start.sh <プロジェクト ID>`（ルートの Compose なら `infisical run --projectId <プロジェクト ID> --env dev -- docker compose up -d`）。
+- Infisical を使わないときは、`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`・`BETTER_AUTH_SECRET`（32 文字以上のランダムな値。例: `openssl rand -base64 32`）を、ホストのシェルの環境変数に入れて、引数なしの `scripts/dev-start.sh` で起動する（ルートの Compose なら、`.env`（Git に入れない）に書いて `docker compose up -d`）。
+- 画面を使う前に `migrate`（マイグレーション 0004 が `auth_` の表を足す）を 1 回流す（`scripts/dev.sh` は自分で流す）。先に画面を使ったときは、画面を起動し直す。
+- 値が無いときは、ログイン画面に「Google でのログインは、まだ設定されていません」と出る。シークレットは画面のプロセス（Better Auth）だけに渡し、API には渡さない。
 
 ## ハイブリッド検索（任意）
 
-キーワード（`q`）の検索は、既定では Postgres の `LIKE`（0009 の正規化）です。`SEARCH_ENGINE=hybrid` にすると、**言葉の順位（BM25）**と**意味の近さ**を合わせて並べます（2026-12-26 に足した。既定は使わない）。検索のサーバーは増えません。
+キーワード（`q`）の検索は、既定では Postgres の `LIKE`（0009 の正規化）です。`SEARCH_ENGINE=hybrid` にすると、**言葉の順位（BM25）**と**意味の近さ**を合わせて並べます（2026-12-26 に足した。既定は使わない）。検索のサーバーは増えません。`scripts/dev.sh` は、`GEMINI_API_KEY` を受け取ったときは `hybrid`、無いときは `postgres` で起動します。
 
 ```bash
-# 求人の埋め込みを作る（まだ無いものだけ。1 件につき Gemini API を 1 回）。件数だけ見るなら、末尾に embed-recruits --dry-run
+# 求人の埋め込みを作る（ホストの端末で。まだ無いものだけ。1 件につき Gemini API を 1 回）。件数だけ見るなら、末尾に embed-recruits --dry-run
 infisical run --projectId <ID> --env dev -- docker compose run --rm embed-recruits
-# api を、ハイブリッド検索で起動。戻すときは SEARCH_ENGINE を外して up -d api
+# ルートの Compose の api を、ハイブリッド検索で起動。戻すときは SEARCH_ENGINE を外して up -d api
 SEARCH_ENGINE=hybrid infisical run --projectId <ID> --env dev -- docker compose up -d api
 ```
 
@@ -108,7 +139,7 @@ SEARCH_ENGINE=hybrid infisical run --projectId <ID> --env dev -- docker compose 
 ```bash
 docker compose --profile search up -d meilisearch      # 検索エンジンを起動（backend-net の中だけ。ホストには公開しない）
 docker compose run --rm search-index                    # DB から索引を作り直す（何度流しても同じ。入れ替えの間も検索できる）
-SEARCH_ENGINE=meilisearch docker compose up -d api      # api を、エンジンを使う設定で起動（常用するなら .env に書く）。戻すときは SEARCH_ENGINE を外して up -d api
+SEARCH_ENGINE=meilisearch docker compose up -d api      # ルートの Compose の api を、エンジンを使う設定で起動（scripts/dev.sh は対応していない。常用するなら .env に書く）。戻すときは SEARCH_ENGINE を外して up -d api
 ```
 
 - **仕組み:** 語を DB の `search_fold`（0009）で畳み、Meilisearch に `locales: ["jpn"]`・全語一致で聞いて、候補の id（関連度の順）を受け取る。表示中か・条件・権限は、これまでどおり SQL が判定し、並びは候補の順。`/api/facets` も同じ候補を使う（1 リクエストにつき 1 回だけ聞く）。

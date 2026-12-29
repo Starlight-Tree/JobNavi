@@ -40,7 +40,9 @@ docker compose run --rm seed-images   # ダミーの画像
 docker compose up -d --build
 ```
 
-<http://localhost:3200> を開きます（API の死活確認: <http://localhost:8200/health>）。ダミーの園のアカウントはローカル専用で、`hoshiniwa-garden@example.com`、パスワード `star-garden-demo`、<http://localhost:3200/garden/login> から入ります。求職者は Google でログインします（OAuth クライアントの登録が要ります）。
+<http://localhost:3210> を開きます（API の死活確認: <http://localhost:8210/health>）。ダミーの園のアカウントはローカル専用で、`hoshiniwa-garden@example.com`、パスワード `star-garden-demo`、<http://localhost:3210/garden/login> から入ります。求職者は Google でログインします（OAuth クライアントの登録が要ります）。登録する戻り先は開発用の 3200 番なので、この手順（3210 番）のままでは Google でログインできない見込みです。
+
+開発は、開発コンテナ（`.devcontainer/`。VS Code の「Reopen in Container」）で行います。中で `scripts/dev.sh` を実行すると、同じ画面が <http://localhost:3200> で動きます。
 
 Google でのログイン、テスト、`BETTER_AUTH_SECRET` を決めたら変えない決まりは、[docs/development.md](docs/development.md) にあります。
 
@@ -61,8 +63,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    B[ブラウザー] --> F["Next.js<br/>frontend（:3200）"]
-    F -->|"サーバー側から呼ぶ"| A["Go の API<br/>backend（:8200）"]
+    B[ブラウザー] --> F["Next.js<br/>frontend（:3210）"]
+    F -->|"サーバー側から呼ぶ"| A["Go の API<br/>backend（:8210）"]
     A --> DB[("Postgres 17")]
     A -->|画像の保存| S[("ストレージ<br/>フォルダー / Cloudflare R2")]
     B -->|画像の取得| S
@@ -78,7 +80,7 @@ Docker Compose で、DB・API・画面を動かします。本番環境はあり
 
 | 文書 | 内容 |
 |---|---|
-| [docs/development.md](docs/development.md) | 構成と版、テスト、ダミーデータ、マイグレーション、CI |
+| [docs/development.md](docs/development.md) | 構成と版、起動、テスト、ダミーデータ、マイグレーション、CI |
 
 ### 企画・要件
 

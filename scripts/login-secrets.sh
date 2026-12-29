@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ログイン（Google）の秘密 3 つを、Infisical に登録する。ユーザーが自分の端末（開発コンテナのターミナル。ホストには Infisical CLI が無い）で実行する（エージェントは実行しない・値を見ない）。
+# ログイン（Google）の秘密 3 つを、Infisical に登録する。ユーザーがホストの端末で実行する（開発コンテナの中では Infisical にログインしない。docs/access-separation.md）（エージェントは実行しない・値を見ない）。
 #
 #   scripts/login-secrets.sh <Infisical のプロジェクト ID> [環境名。既定 dev]
 #
@@ -11,8 +11,8 @@
 # BETTER_AUTH_SECRET を作り直さない理由: Better Auth は、これで JWT の署名鍵（DB の auth_jwks）や Google のトークンを暗号化している。
 # 変えると、保存済みの鍵が読めなくなり、全員がログアウトされる。変えるのは、理由と影響を確かめてから（手で行う）。
 #
-# 登録のあとの起動（compose は ${VAR:-} で環境変数を読むので、この形で起動する。素の `docker compose up -d` で作り直すと値が空になる）:
-#   infisical run --projectId <プロジェクト ID> --env dev -- docker compose up -d
+# 登録のあとの起動（ホストの端末で。開発コンテナの scripts/dev.sh に、値を渡して起動する）:
+#   scripts/dev-start.sh <プロジェクト ID>
 set -euo pipefail
 
 project="${1:-}"
@@ -84,4 +84,4 @@ if (( ${#missing[@]} > 0 )); then
 fi
 
 echo "登録しました: GOOGLE_CLIENT_ID（${id_length} 文字）、GOOGLE_CLIENT_SECRET（${secret_length} 文字）、BETTER_AUTH_SECRET（$([[ "$have_auth_secret" == true ]] && echo '既存のまま' || echo '新しく作成')）。値は表示していません。"
-echo "起動: infisical run --projectId ${project} --env ${env_name} -- docker compose up -d"
+echo "起動（ホストの端末で）: scripts/dev-start.sh ${project} ${env_name}"

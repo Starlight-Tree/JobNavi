@@ -3,7 +3,7 @@
 # 層の順は、変わりにくいものが上。ツールの版を上げたときに作り直すのは、その層から下だけになる。
 # ログイン情報はイメージに含めない（gcloud・Infisical・Claude Code は、それぞれ専用の名前付きボリューム。.devcontainer/docker-compose.yml）。
 # Chromium 本体も入れない（ボリューム playwright-browsers に、postCreateCommand の install-playwright.sh が取得する）。
-# Debian 13 のパッケージで、ソケットもデーモンも含まない。接続先は DOCKER_HOST（./docker-compose.yml）のプロキシだけ。
+# Docker の CLI は Debian 13 のパッケージで、ソケットもデーモンも含まない。使うのは compose の構文の検査（scripts/verify.sh の lint 段）だけで、コンテナは操作できない。
 # Docker-outside-of-Docker の feature は使わない（ホストのソケットを dev にマウントするため）。
 FROM mcr.microsoft.com/devcontainers/base:trixie
 
