@@ -18,11 +18,11 @@ Stack: Go (`backend/`; standard library + pgx), Next.js + TypeScript (`frontend/
 
 | Purpose | Command |
 |---|---|
-| Start (on the host) | `docker compose up -d --build`. UI <http://localhost:3200>, API health check <http://localhost:8200/health> (there is no `/docs` page). Runs no migrations and loads no dummy data |
-| New environment (empty DB) | `docker compose up -d db` → `run --rm migrate` → `run --rm seed` → `run --rm seed-images` → `up -d --build` (README "Quick start") |
+| Start (dev container) | Inside the dev container: `scripts/dev.sh` (without the secrets). On the host: `scripts/dev-start.sh <Infisical project ID>` starts the same script and passes the secrets by name. UI <http://localhost:3200>, API health check <http://localhost:8200/health> (there is no `/docs` page). Applies migrations on every start; loads no dummy data. Empty DB: [docs/development.md](docs/development.md) 「起動」 |
+| Start (root Compose, on the host; README "Quick start") | `docker compose up -d --build`. UI <http://localhost:3210>, API <http://localhost:8210/health>. Runs no migrations and loads no dummy data. Empty DB first: `docker compose up -d db` → `run --rm migrate` → `run --rm seed` → `run --rm seed-images` |
 | Backend tests | `cd backend && TEST_DATABASE_URL=<Postgres URL> go test -tags nodynamic -race -count=1 ./...` (Go 1.26 or later). Without `TEST_DATABASE_URL` the DB tests (nearly all) are skipped |
-| Backend tools | `docker compose run --rm migrate\|seed\|seed-images\|search-index`. Ops image CLI: `docker compose run --rm api images …` ([docs/go-migration.md](docs/go-migration.md)) |
-| Frontend checks | `cd frontend && npm ci && npm test && npm run build && npm run typecheck` (`typecheck` after `build`). On the host; never run `npm ci` in the dev container's working tree (`.claude/rules/frontend.md`) |
+| Backend tools | Dev container: `cd backend && go run -tags nodynamic . migrate\|seed\|seed-images\|images\|search-index`. Host: `docker compose run --rm migrate\|seed\|seed-images\|search-index`, ops image CLI `docker compose run --rm api images …` ([docs/go-migration.md](docs/go-migration.md)) |
+| Frontend checks | `cd frontend && npm ci && npm test && npm run build && npm run typecheck` (`typecheck` after `build`) |
 | All checks | `scripts/verify.sh [stage]` (stages: backend / frontend / lint / scripts / all). Close to CI, not identical: differences and exit codes are in the script header. Stages it cannot run are reported as 「未実行」, points weaker than CI as 「注記」. Before running, review changes to `verify.sh`, `scripts/` and tests with `git diff` (`.claude/settings.json` lets it run without a prompt) |
 | Version consistency | `scripts/check-versions.sh` |
 | Sensitive terms | `scripts/check-sensitive-terms.sh [A..B]` (the terms are in untracked `.git/sensitive-terms`; never display them) |
@@ -35,17 +35,18 @@ Stack: Go (`backend/`; standard library + pgx), Next.js + TypeScript (`frontend/
 | `frontend/` | UI (Next.js). Calls the API from its server side. Bulk image generation tool: `frontend/scripts/generate-images/` | Node 24 |
 | `db/` | Initial schema (`schema.sql`) and master data (`seed_codes.sql`). Applied only on the first start with an empty volume | Postgres 17 |
 | `jobs/image-gen/` | Code of the image generation Cloud Run Job (prototype; `test_main.py` exists but is not in CI). May differ from the deployed job: the ledger is canonical | Python 3.11 (not aligned; on hold) |
-| `.devcontainer/` | Dev container and the Docker socket proxy | |
+| `.devcontainer/` | Dev container; the API and the UI run inside it | |
 | `backups/` | DB backups. Untracked | |
 
 - Version sources: `backend/go.mod` (Go 1.26.10), `.python-version` (Python 3.13; for the workflow checks and the `scripts/` tests), `.node-version` (Node 24). `scripts/check-versions.sh` checks the other files against them.
-- The dev container's Node is the `node:2` feature default, not pinned to 24 (v26.13.1 measured 2026-11-20), so `npm` results there may differ from the host and CI (24).
+- The dev container's Node is pinned to 24 in `devcontainer.json` (`scripts/check-versions.sh` checks it).
 
 ## Rules
 
 - Never read `.env`, `backups/` or `.git/sensitive-terms`: they may hold R2 credentials, DB dumps with personal data, and registered terms such as real project IDs (`scripts/check-sensitive-terms.sh` does the checking). Do not crawl with `grep -r .` or `find .`; use `git grep` / `git ls-files`. Never display, log or commit their values.
 - Pass credentials through environment variables. Never write them in code, docs, commits or screenshots, `STORAGE_S3_*` values above all.
 - The only secrets given to the UI (`frontend/`) are the login (Better Auth) ones: `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_SECRET`, `DATABASE_URL` (server-side environment variables; no `NEXT_PUBLIC_` prefix). Give it no other secret (`STORAGE_S3_*`, R2 values).
+- Never run `infisical login` inside the dev container (it would expose the user's other projects). `scripts/dev-start.sh` passes the secrets from the host; `scripts/dev.sh` gives `GEMINI_API_KEY` to the API only and the login ones to the UI only. Never put them in the container-wide environment ([docs/access-separation.md](docs/access-separation.md)).
 - Never change `BETTER_AUTH_SECRET` once it is set. It is used for the signing key in the DB (`auth_jwks`) and to encrypt the Google tokens: after a change everyone appears logged out, and the fix needs the `auth_jwks` rows deleted (approval required). It is registered with `scripts/login-secrets.sh`, which the user runs in their own terminal; agents never run it or see the values.
 - Load dummy data only in dev/test environments that pass `DEMO_DATA=allow`. Never point `seed` or `seed-images` at a production DB. The Compose `tools`-profile services do not start on `up`.
 - Migrations: only add numbered SQL files. Never rewrite an applied file (its sha256 is recorded; a change stops the runner). Never add `DROP` / `TRUNCATE`. `db/schema.sql` is the 0001 baseline, checked against `baseline_fingerprint.json`. Always back up the DB before applying ([docs/image-storage.md](docs/image-storage.md)).
@@ -54,7 +55,7 @@ Stack: Go (`backend/`; standard library + pgx), Next.js + TypeScript (`frontend/
 - The API checks permissions on every request. A garden can handle only the jobs and images tied to it; another garden's return 404 (existence is not revealed). Job seekers and gardens have separate accounts, sessions and cookies.
 - Get approval before real API calls, billing or external writes: bulk image generation (Gemini Batch API), R2 writes, production DB and deploys. Show item counts, call counts and estimated cost first.
 - An image generation deploy, model change or storage change is not "done" until the ledger is updated, following its 「6. 変更したときの完了条件」. Record separately: deployed, executed, generation succeeded, saved and retrieved, shown on screen. Identify the successful version by image digest, never by a tag such as `latest` alone. Check with `scripts/inspect-image-gen.sh` (read-only); the agent's everyday identity cannot read `genai-shared-2026`, so the user runs it.
-- Ports are 3200 (UI) and 8200 (API). Never change them (other local services run alongside).
+- Ports are 3200 (UI) and 8200 (API) in the dev container, 3210 and 8210 for the root Compose. Never change them (other local services run alongside).
 - After a change, run the tests for what you touched before reporting. Never report anything unverified (Docker build, a real browser) as verified.
 
 ## On hold
@@ -81,7 +82,6 @@ This table is canonical. An approval covers only that operation, never the next 
 | Write operations of gcloud, gh, wrangler, infisical, prisma, MCP | By default do not run; present the command. Only when the user explicitly asks: show it, get approval, then run | Hooks (`guard-cloud-cli.py`, `guard-deploy-cli.py`) and `ask` |
 | Deleting files or data whose use is unknown; undoing operations | Never until the user explicitly instructs | Text |
 | New service, language, framework or DB; on-hold items; image generation model or storage changes | Required | Text |
-| `npm ci` in the dev container's working tree | Never (it can overwrite the host's `node_modules`; run it on the host) | `ask` (`Bash(*npm ci*)`; `bash -c '…'` and the like get through) |
 
 ## Git
 

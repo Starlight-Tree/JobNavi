@@ -26,7 +26,7 @@ Next.js 16 (App Router), React 19, TypeScript 7, Vitest 5. Node 24 (`engines`: `
 - The job seeker's login state is a Better Auth HttpOnly cookie, never handed to browser JavaScript. The API gets a 15-minute JWT derived from it. Garden login is separate (`hj_garden_session`; the token is in an HttpOnly cookie).
 - Never put a secret in `NEXT_PUBLIC_*` (it is bundled and readable by anyone). None is used today.
 - Environment variables: `API_BASE_URL` `IMAGE_PUBLIC_BASE_URL` `SESSION_COOKIE_SECURE`, plus the login ones read only by the UI server (Better Auth): `BETTER_AUTH_URL` `BETTER_AUTH_SECRET` `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` `DATABASE_URL`. None takes the `NEXT_PUBLIC_` prefix.
-- `DATABASE_URL` carries the same credentials as api and migrate. There are no per-table grants, so using only the `auth_` tables is a convention kept in code. The UI container uses the DB only for login; jobs and all other data go through the API.
+- `DATABASE_URL` carries the same credentials as api and migrate. There are no per-table grants, so using only the `auth_` tables is a convention kept in code. The UI uses the DB only for login; jobs and all other data go through the API.
 - Never change `BETTER_AUTH_SECRET` once it is set (reason and recovery: root `CLAUDE.md`). If the UI is used before `migrate`, it stays broken until the UI is restarted. Swallowed exceptions log one line through `src/lib/auth-log.ts`.
 - The Better Auth cookie prefix is `jobnavi` (the default `better-auth` would clash with DocuNavi on the same localhost).
 - `Secure` on the garden session cookie (`hj_garden_session`) is decided by `sessionCookieSecure()` in `src/lib/cookie-secure.ts`: on by default in production (`NODE_ENV=production`), removed only by an explicit `SESSION_COOKIE_SECURE=false` (for running a production build, `next start`, locally over http); `true` forces `Secure` in every environment; any other value (`1`, `yes`, empty) is not explicit and follows `NODE_ENV`, so a typo cannot drop `Secure` in production; off by default in development (`next dev`, the Compose `frontend`). It covers the garden cookie only, not the Better Auth cookies (`jobnavi.*`).
@@ -48,7 +48,6 @@ Next.js 16 (App Router), React 19, TypeScript 7, Vitest 5. Node 24 (`engines`: `
 ## Running tests
 
 ```bash
-# Run on the host (never npm ci in the dev container's working tree; see below)
 cd frontend
 npm ci
 npm test            # vitest (jsdom); tests sit beside the sources in src/ (*.test.ts / *.test.tsx)
@@ -57,5 +56,5 @@ npm run typecheck   # after build (uses .next/types)
 ```
 
 - `vitest.config.ts`: `environment: 'jsdom'`, `restoreMocks: true`, `src/test/setup.ts`. Never call the real API or the network: spy on `fetch` with `vi.spyOn(globalThis, 'fetch')` and replace `next/headers` and `next/navigation` with `vi.mock`.
-- `node_modules` and `.next` are kept separate for the host and the Compose container (native dependencies differ per OS). `npm ci` in this folder from the dev container can overwrite the host's `node_modules`: copy the folder elsewhere to check.
+- `node_modules` and `.next` are separate volumes in the dev container and in the Compose `frontend` (native dependencies differ per OS), so `npm ci` in the dev container does not touch the host's.
 - No linter (eslint etc.) is set up.
