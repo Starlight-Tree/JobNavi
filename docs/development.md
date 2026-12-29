@@ -20,12 +20,12 @@ README の Quick start の続き。ローカルでの開発・テスト・ダミ
 
 ```bash
 # 秘密を渡して起動する（ホストの端末で。開発コンテナは先に起動しておく）
-scripts/dev-start.sh <Infisical のプロジェクト ID>
+scripts/dev-start.sh watch <Infisical のプロジェクト ID>
 # 秘密なしで起動する（開発コンテナの中で）
-scripts/dev.sh
+scripts/dev.sh watch
 ```
 
-- `scripts/dev.sh` は、マイグレーションを流し、API をビルドして起動し、画面の開発サーバー（`next dev`）を起動する。Ctrl+C で両方止まる。画面は保存すると反映される。Go を変えたら起動し直す。
+- `scripts/dev.sh` は、マイグレーションを流し、API をビルドして起動し、画面の開発サーバー（`next dev`）を起動する。Ctrl+C で両方止まる。画面は保存すると反映される。Go は、`watch` を付けていれば、保存すると Air（`scripts/air.toml`）がビルドして API を入れ替える（ビルドに失敗したら、前の版で動く）。付けていなければ、起動し直す。マイグレーションを足したときは、どちらも起動し直す。
 - 秘密は `GEMINI_API_KEY`（ハイブリッド検索）と、ログインの 3 つ（`BETTER_AUTH_SECRET`・`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`）。`scripts/dev-start.sh` が、ホストの Infisical のログインで読み、名前だけを `docker exec -e` に渡す。無い秘密の機能（Google でのログイン、ハイブリッド検索）は、なしで起動する。開発コンテナの中では Infisical にログインしない（[access-separation.md](access-separation.md)）。
 - 依存は、`package.json` と `package-lock.json` が前に入れたときと同じなら入れ直さない。`frontend/node_modules` と `frontend/.next` は開発コンテナ専用のボリュームなので、中で `npm ci`・`npm run build` をしても、ホストの物とは混ざらない。
 - 画像の保存先は、開発コンテナ専用のボリューム（`/data/media`）。空のときだけ、ルートの Compose のボリューム（`jobnavi_dev-media`。読み取り専用で見える）から写す。DB は共用なので、写したあとに片方で足した画像は、もう片方では表示されない。

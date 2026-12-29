@@ -3,9 +3,18 @@
 # 秘密（GEMINI_API_KEY と、Google ログインの 3 つ）は、環境変数で渡されたときだけ使う。ホストの scripts/dev-start.sh が、渡して起動する。
 # 無ければ、ハイブリッド検索と Google ログインなしで起動する（ほかの画面と、園のログインは動く）。
 # マイグレーションは毎回流す（適用済みなら何もしない）。ダミーデータは入れない（空の DB の手順は docs/development.md の「起動」）。
-# 画面は、保存すると反映される（next dev）。Go を変えたら、起動し直す。
+# 画面は、保存すると反映される（next dev）。Go は、scripts/dev.sh watch なら、保存すると Air がビルドして API を入れ替える。
+# 引数なしは、Go を変えたら起動し直す。マイグレーションを足したときは、どちらも起動し直す。
 set -euo pipefail
 cd "$(dirname "$0")/.."
+mode="${1:-}"
+case "$mode" in
+  "" | watch) ;;
+  *)
+    echo "使い方: scripts/dev.sh [watch]" >&2
+    exit 2
+    ;;
+esac
 
 # node_modules が専用のボリュームでない場所（ホストなど）では、下の npm ci がそこの物を消すので、動かさない
 if ! mountpoint -q frontend/node_modules 2>/dev/null; then
@@ -38,14 +47,21 @@ api=""
 web=""
 cleanup() {
   trap - EXIT
-  [ -z "$api" ] || kill "$api" 2>/dev/null || true
-  [ -z "$web" ] || kill -- "-$web" 2>/dev/null || true # npm の子の next も残さないよう、プロセスグループごと止める
+  # Air や npm の子（API・next）も残さないよう、プロセスグループごと止める
+  [ -z "$api" ] || kill -- "-$api" 2>/dev/null || true
+  [ -z "$web" ] || kill -- "-$web" 2>/dev/null || true
   wait 2>/dev/null || true
   rm -rf "$work"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# watch が使う Air。版を固定する。入っていれば取得しない（取得は、開発コンテナを作り直したあとの 1 回だけ。2 回目からは、回線が無くても起動できる）
+air="$(go env GOPATH)/bin/air"
+if [ "$mode" = watch ] && ! grep -qF 'github.com/air-verse/air	v1.67.5' <<< "$(go version -m "$air" 2> /dev/null)"; then
+  GOBIN="${air%/*}" go install github.com/air-verse/air@v1.67.5
+fi
 
 # 画像の保存先が空のときだけ、ルートの Compose のボリューム（読み取り専用）から写す。
 # API のコンテナが足した画像は、その利用者（uid 10001）しか読めないので、sudo で写して、持ち主を替える。
@@ -78,7 +94,13 @@ fi
   if [ -n "$gemini_key" ]; then
     export SEARCH_ENGINE=hybrid GEMINI_API_KEY="$gemini_key"
   fi
-  exec "$work/api"
+  if [ "$mode" = watch ]; then
+    # Air が backend/ の .go を見張り、ビルドして API を入れ替える（設定は scripts/air.toml）。ビルドには、Gemini のキーを渡さない
+    cd backend
+    exec setsid "$air" -c ../scripts/air.toml --tmp_dir "$work/air" \
+      --build.cmd "env -u GEMINI_API_KEY go build -tags nodynamic -buildvcs=false -ldflags=-w -o $work/api ." --build.entrypoint "$work/api"
+  fi
+  exec setsid "$work/api"
 ) &
 api=$!
 
@@ -93,6 +115,7 @@ web=$!
 unset gemini_key auth_secret google_id google_secret
 
 echo "http://localhost:3200 を開いてください（API: http://localhost:8200/health）。止めるときは Ctrl+C。"
+[ "$mode" != watch ] || echo "Go と画面は、保存すると入れ替わります。マイグレーションを足したときは、起動し直してください。"
 wait -n "$api" "$web" || true
 echo "API か画面が止まったので、両方を止めます。" >&2
 exit 1

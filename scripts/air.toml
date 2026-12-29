@@ -1,0 +1,25 @@
+# scripts/dev.sh watch が使う、Air の設定。形は StoreChat の scripts/air.toml と同じ。
+# ビルドの出力先と一時フォルダーは、dev.sh が引数（--tmp_dir・--build.cmd・--build.entrypoint）で渡す。
+
+# dev.sh が backend/ で起動する
+root = "."
+# .env は読まない。値は dev.sh が渡す
+env_files = []
+
+[build]
+include_ext = ["go"]
+exclude_regex = ["_test\\.go$"]
+# 中身が変わっていない保存では、作り直さない
+exclude_unchanged = true
+# 続けて保存された分を、1 回にまとめる（ミリ秒）
+delay = 100
+# ビルドに失敗したら、前にビルドできた物で起動し直す（前の版のまま使える）
+stop_on_error = false
+# 入れ替えるときは、前の API をすぐ止める
+send_interrupt = false
+
+[screen]
+clear_on_rebuild = false
+
+[misc]
+clean_on_exit = true
