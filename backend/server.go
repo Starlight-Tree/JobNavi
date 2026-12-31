@@ -11,12 +11,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/big"
 	"net/http"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -160,6 +162,39 @@ func (v *validation) intParam(loc []any, raw string, ge, le *int64) *big.Int {
 }
 
 func i64(n int64) *int64 { return &n }
+
+// isPySpace は Python の str.split() が区切りにする文字（空白類）。
+func isPySpace(r rune) bool { return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f) }
+
+func lastValue(vals map[string][]string, key string) (string, bool) {
+	v := vals[key]
+	if len(v) == 0 {
+		return "", false
+	}
+	return v[len(v)-1], true
+}
+
+// requiredQuery は必須のクエリ（無ければ 422 missing）。
+func requiredQuery(v *validation, r *http.Request, name string) (string, bool) {
+	raw, ok := lastValue(r.URL.Query(), name)
+	if !ok {
+		v.issues = append(v.issues, issue{Type: "missing", Loc: []any{"query", name}, Msg: "Field required", Input: nil})
+		return "", false
+	}
+	return raw, true
+}
+
+// recruitIDParam は {id}（int4 に収まる整数）。範囲外は、どの求人でもない（ok=false → 404）。
+func recruitIDParam(v *validation, r *http.Request) (id int32, inRange bool) {
+	n := v.intParam([]any{"path", "recruit_id"}, r.PathValue("id"), nil, nil)
+	if n == nil {
+		return 0, false
+	}
+	if !n.IsInt64() || n.Int64() < math.MinInt32 || n.Int64() > math.MaxInt32 {
+		return 0, false
+	}
+	return int32(n.Int64()), true
+}
 
 // ---- CORS（Starlette の CORSMiddleware と同じ: 許可したオリジンにだけ付ける。* も Allow-Credentials も使わない）----
 
@@ -347,4 +382,23 @@ func (s *server) health(w http.ResponseWriter, _ *http.Request) *httpError {
 // dbContext は、DB の問い合わせの時間の上限をつけた文脈。
 func dbContext(r *http.Request) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(r.Context(), dbTimeout)
+}
+
+// dbFailure は DB の失敗を 500 にする。例外の文字列は応答にも出さない（ログには型だけ）。
+func (s *server) dbFailure(err error) *httpError {
+	s.logf("DB の問い合わせに失敗しました (%T)", err)
+	return internalError
+}
+
+// inTx は fn を 1 つのトランザクションで行う。fn が失敗したら巻き戻す。
+func (s *server) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

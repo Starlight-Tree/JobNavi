@@ -127,18 +127,6 @@ func (s *server) gardenImagesResponse(ctx context.Context, q querier, rec recrui
 	return gardenRecruitImages{RecruitID: rec.ID, Category: rec.Category, IsDisplayed: rec.IsDisplayed, MaxImages: maxImagesPerRecruit, Images: images}, err
 }
 
-// recruitIDParam は {id}（int4 に収まる整数）。範囲外は、どの求人でもない（ok=false → 404）。
-func recruitIDParam(v *validation, r *http.Request) (id int32, inRange bool) {
-	n := v.intParam([]any{"path", "recruit_id"}, r.PathValue("id"), nil, nil)
-	if n == nil {
-		return 0, false
-	}
-	if !n.IsInt64() || n.Int64() < math.MinInt32 || n.Int64() > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(n.Int64()), true
-}
-
 func (s *server) listRecruitImages(w http.ResponseWriter, r *http.Request) *httpError {
 	ctx, cancel := dbContext(r)
 	defer cancel()
@@ -243,16 +231,6 @@ func (s *server) register(ctx context.Context, g garden, p processed, alt string
 
 func tooManyImages() *httpError {
 	return newHTTPError(http.StatusConflict, fmt.Sprintf("1 つの求人に登録できる画像は %d 枚までです", maxImagesPerRecruit))
-}
-
-// requiredQuery は必須のクエリ（無ければ 422 missing）。
-func requiredQuery(v *validation, r *http.Request, name string) (string, bool) {
-	raw, ok := lastValue(r.URL.Query(), name)
-	if !ok {
-		v.issues = append(v.issues, issue{Type: "missing", Loc: []any{"query", name}, Msg: "Field required", Input: nil})
-		return "", false
-	}
-	return raw, true
 }
 
 // uploadRecruitImage は、本文が画像そのもの（Content-Type は image/jpeg・image/png・image/webp）。検証に通れば、保存した時点で公開される。
@@ -558,17 +536,4 @@ func (s *server) removeImageNamed(name string) handlerFunc {
 		r.SetPathValue("image_id", name)
 		return s.removeRecruitImage(w, r)
 	}
-}
-
-// inTx は fn を 1 つのトランザクションで行う。fn が失敗したら巻き戻す。
-func (s *server) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := fn(tx); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
 }

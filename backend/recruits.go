@@ -12,7 +12,6 @@ import (
 	"math"
 	"net/http"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -126,14 +125,6 @@ type searchParams struct {
 	overflow bool // int64 に収まらない値（Python では DB のエラーになり 500）
 }
 
-func lastValue(vals map[string][]string, key string) (string, bool) {
-	v := vals[key]
-	if len(v) == 0 {
-		return "", false
-	}
-	return v[len(v)-1], true
-}
-
 // readSearchParams は area station occupation employment q（と、withPaging のとき page per_page）を読む。誤りは宣言の順にまとめて返す。
 func readSearchParams(r *http.Request, withPaging bool) (searchParams, *httpError) {
 	vals := r.URL.Query()
@@ -183,9 +174,6 @@ func readSearchParams(r *http.Request, withPaging bool) (searchParams, *httpErro
 	}
 	return p, nil
 }
-
-// isPySpace は Python の str.split() が区切りにする文字（空白類）。
-func isPySpace(r rune) bool { return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f) }
 
 // keywordTerms は、キーワードを語に分ける。空白（全角を含む）で区切り、重複を除き、先頭から keywordMaxTerms 語まで。
 func keywordTerms(q string) []string {
@@ -346,12 +334,6 @@ func (s *server) master(w http.ResponseWriter, r *http.Request) *httpError {
 	}
 	writeJSON(w, http.StatusOK, m, nil)
 	return nil
-}
-
-// dbFailure は DB の失敗を 500 にする。例外の文字列は応答にも出さない（ログには型だけ）。
-func (s *server) dbFailure(err error) *httpError {
-	s.logf("DB の問い合わせに失敗しました (%T)", err)
-	return internalError
 }
 
 func (s *server) facets(w http.ResponseWriter, r *http.Request) *httpError {
