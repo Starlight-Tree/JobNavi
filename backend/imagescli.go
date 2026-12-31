@@ -196,184 +196,204 @@ func imagesMain(args []string, e env) int {
 	}
 	defer closeFn()
 	ctx := context.Background()
-	out := func(msg string) { fmt.Println(msg) }
-	fail := func(err error) int {
-		var rej *imageRejected
-		var conflict *imageConflict
-		var se *storageError
-		switch {
-		case errors.As(err, &rej):
-			fmt.Printf("できませんでした: %s\n", rej.msg)
-		case errors.As(err, &conflict):
-			fmt.Printf("できませんでした: %s\n", conflict.msg)
-		case errors.As(err, &se):
-			fmt.Printf("できませんでした: %s\n", se.msg)
-		default:
-			fmt.Printf("DB のエラーです（%T）\n", err)
-		}
-		return 1
-	}
 	switch cmd {
 	case "list":
-		status, hasStatus := flagValue(rest, "--status")
-		var filter *string
-		if hasStatus {
-			filter = &status
-		}
-		rows, err := s.db.Query(ctx,
-			"SELECT id::text, status, origin, width, height, alt, (SELECT count(*) FROM recruit_images ri WHERE ri.image_id = images.id) AS recruits "+
-				"FROM images WHERE ($1::text IS NULL OR status = $1::text) ORDER BY created_at", filter)
-		if err != nil {
-			return fail(err)
-		}
-		n := 0
-		for rows.Next() {
-			var id, st, origin, alt string
-			var w, h int32
-			var recruits int64
-			if err := rows.Scan(&id, &st, &origin, &w, &h, &alt, &recruits); err != nil {
-				rows.Close()
-				return fail(err)
-			}
-			out(fmt.Sprintf("%s  %-10s %-9s %dx%d  求人%d件  %s", id, st, origin, w, h, recruits, alt))
-			n++
-		}
-		if err := rows.Err(); err != nil {
-			return fail(err)
-		}
-		out(fmt.Sprintf("%d 件", n))
+		return s.imagesList(ctx, rest)
 	case "register":
-		if len(rest) == 0 {
-			fmt.Println("usage: api images register FILE --alt TEXT (--recruit-id N | --recruit-demo-key KEY) [--hero] [--demo-key KEY]")
-			return 2
-		}
-		file := rest[0]
-		alt, hasAlt := flagValue(rest, "--alt")
-		idArg, hasID := flagValue(rest, "--recruit-id")
-		demoArg, hasDemo := flagValue(rest, "--recruit-demo-key")
-		if !hasAlt || hasID == hasDemo {
-			fmt.Println("usage: api images register FILE --alt TEXT (--recruit-id N | --recruit-demo-key KEY) [--hero] [--demo-key KEY]")
-			return 2
-		}
-		var recruitID int32
-		if hasID {
-			n, err := strconv.ParseInt(idArg, 10, 32)
-			if err != nil {
-				fmt.Println("--recruit-id は整数にしてください")
-				return 2
-			}
-			err = s.db.QueryRow(ctx, "SELECT id FROM recruits WHERE id = $1", int32(n)).Scan(&recruitID)
-			if errors.Is(err, pgx.ErrNoRows) {
-				out("求人が見つかりません")
-				return 1
-			} else if err != nil {
-				return fail(err)
-			}
-		} else {
-			err := s.db.QueryRow(ctx, "SELECT id FROM recruits WHERE demo_key = $1", demoArg).Scan(&recruitID)
-			if errors.Is(err, pgx.ErrNoRows) {
-				out("求人が見つかりません")
-				return 1
-			} else if err != nil {
-				return fail(err)
-			}
-		}
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			fmt.Printf("ファイルを読めません: %s\n", file)
-			return 1
-		}
-		p, err := processImage(raw, s.cfg.MaxUploadBytes)
-		if err != nil {
-			return fail(err)
-		}
-		var demoKey *string
-		if v, ok := flagValue(rest, "--demo-key"); ok {
-			demoKey = &v
-		}
-		imageID, err := s.registerImage(ctx, p, alt, "generated", nil, demoKey)
-		if err != nil {
-			return fail(err)
-		}
-		tx, err := s.db.Begin(ctx)
-		if err != nil {
-			return fail(err)
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		if err := linkRecruitImage(ctx, tx, recruitID, imageID); err != nil {
-			return fail(err)
-		}
-		if hasFlag(rest, "--hero") { // 先に全部外してから付ける（1 文で入れ替えると、行の順によって「ヒーローは 1 枚まで」の一意制約に当たる）
-			if _, err := tx.Exec(ctx, "UPDATE recruit_images SET is_hero = false WHERE recruit_id = $1 AND is_hero", recruitID); err != nil {
-				return fail(err)
-			}
-			if err := markHeroImage(ctx, tx, recruitID, imageID); err != nil {
-				return fail(err)
-			}
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return fail(err)
-		}
-		out(fmt.Sprintf("登録しました（公開中）: %s", imageID))
+		return s.imagesRegister(ctx, rest)
 	case "reject":
-		if len(rest) != 1 {
-			fmt.Println("usage: api images reject IMAGE_ID")
-			return 2
-		}
-		id, ok := parseUUIDLoose(rest[0])
-		if !ok {
-			fmt.Printf("api images reject: error: argument image_id: invalid UUID value: '%s'\n", rest[0])
-			return 2
-		}
-		if err := s.rejectImage(ctx, id); err != nil {
-			return fail(err)
-		}
-		out("取り下げました（実体も消しました）")
+		return s.imagesReject(ctx, rest)
 	case "reconcile":
-		hours := 1
-		if v, ok := flagValue(rest, "--stuck-hours"); ok {
-			n, err := strconv.Atoi(v)
-			if err != nil {
-				fmt.Println("--stuck-hours は整数にしてください")
-				return 2
-			}
-			hours = n
-		}
-		counts, err := s.reconcile(ctx, hours, out)
-		if err != nil {
-			return fail(err)
-		}
-		line := "報告だけです（何も変えていません）: "
-		for i, c := range counts {
-			if i > 0 {
-				line += "、"
-			}
-			line += fmt.Sprintf("%s=%d", c.Name, c.Count)
-		}
-		out(line)
+		return s.imagesReconcile(ctx, rest)
 	case "formfile":
-		rows, err := s.db.Query(ctx, "SELECT id, formfile FROM recruits WHERE formfile IS NOT NULL AND formfile <> '' ORDER BY id")
-		if err != nil {
-			return fail(err)
-		}
-		n := 0
-		for rows.Next() {
-			var id int32
-			var f string
-			if err := rows.Scan(&id, &f); err != nil {
-				rows.Close()
-				return fail(err)
-			}
-			out(fmt.Sprintf("求人 %d: %s", id, f))
-			n++
-		}
-		if err := rows.Err(); err != nil {
-			return fail(err)
-		}
-		out(fmt.Sprintf("formfile に値のある求人: %d 件", n))
+		return s.imagesFormfile(ctx)
+	}
+	fmt.Println("usage: api images {list,register,reject,reconcile,formfile} …")
+	return 2
+}
+
+// imagesFail は、失敗の種類ごとの文を出して、終了コード 1 を返す。
+func imagesFail(err error) int {
+	var rej *imageRejected
+	var conflict *imageConflict
+	var se *storageError
+	switch {
+	case errors.As(err, &rej):
+		fmt.Printf("できませんでした: %s\n", rej.msg)
+	case errors.As(err, &conflict):
+		fmt.Printf("できませんでした: %s\n", conflict.msg)
+	case errors.As(err, &se):
+		fmt.Printf("できませんでした: %s\n", se.msg)
 	default:
-		fmt.Println("usage: api images {list,register,reject,reconcile,formfile} …")
+		fmt.Printf("DB のエラーです（%T）\n", err)
+	}
+	return 1
+}
+
+func (s *server) imagesList(ctx context.Context, args []string) int {
+	status, hasStatus := flagValue(args, "--status")
+	var filter *string
+	if hasStatus {
+		filter = &status
+	}
+	rows, err := s.db.Query(ctx,
+		"SELECT id::text, status, origin, width, height, alt, (SELECT count(*) FROM recruit_images ri WHERE ri.image_id = images.id) AS recruits "+
+			"FROM images WHERE ($1::text IS NULL OR status = $1::text) ORDER BY created_at", filter)
+	if err != nil {
+		return imagesFail(err)
+	}
+	n := 0
+	for rows.Next() {
+		var id, st, origin, alt string
+		var w, h int32
+		var recruits int64
+		if err := rows.Scan(&id, &st, &origin, &w, &h, &alt, &recruits); err != nil {
+			rows.Close()
+			return imagesFail(err)
+		}
+		fmt.Printf("%s  %-10s %-9s %dx%d  求人%d件  %s\n", id, st, origin, w, h, recruits, alt)
+		n++
+	}
+	if err := rows.Err(); err != nil {
+		return imagesFail(err)
+	}
+	fmt.Printf("%d 件\n", n)
+	return 0
+}
+
+const imagesRegisterUsage = "usage: api images register FILE --alt TEXT (--recruit-id N | --recruit-demo-key KEY) [--hero] [--demo-key KEY]"
+
+func (s *server) imagesRegister(ctx context.Context, args []string) int {
+	if len(args) == 0 {
+		fmt.Println(imagesRegisterUsage)
 		return 2
 	}
+	file := args[0]
+	alt, hasAlt := flagValue(args, "--alt")
+	idArg, hasID := flagValue(args, "--recruit-id")
+	demoArg, hasDemo := flagValue(args, "--recruit-demo-key")
+	if !hasAlt || hasID == hasDemo {
+		fmt.Println(imagesRegisterUsage)
+		return 2
+	}
+	query, arg := "SELECT id FROM recruits WHERE demo_key = $1", any(demoArg)
+	if hasID {
+		n, err := strconv.ParseInt(idArg, 10, 32)
+		if err != nil {
+			fmt.Println("--recruit-id は整数にしてください")
+			return 2
+		}
+		query, arg = "SELECT id FROM recruits WHERE id = $1", int32(n)
+	}
+	var recruitID int32
+	err := s.db.QueryRow(ctx, query, arg).Scan(&recruitID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		fmt.Println("求人が見つかりません")
+		return 1
+	} else if err != nil {
+		return imagesFail(err)
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		fmt.Printf("ファイルを読めません: %s\n", file)
+		return 1
+	}
+	p, err := processImage(raw, s.cfg.MaxUploadBytes)
+	if err != nil {
+		return imagesFail(err)
+	}
+	var demoKey *string
+	if v, ok := flagValue(args, "--demo-key"); ok {
+		demoKey = &v
+	}
+	imageID, err := s.registerImage(ctx, p, alt, "generated", nil, demoKey)
+	if err != nil {
+		return imagesFail(err)
+	}
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return imagesFail(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := linkRecruitImage(ctx, tx, recruitID, imageID); err != nil {
+		return imagesFail(err)
+	}
+	if hasFlag(args, "--hero") { // 先に全部外してから付ける（1 文で入れ替えると、行の順によって「ヒーローは 1 枚まで」の一意制約に当たる）
+		if _, err := tx.Exec(ctx, "UPDATE recruit_images SET is_hero = false WHERE recruit_id = $1 AND is_hero", recruitID); err != nil {
+			return imagesFail(err)
+		}
+		if err := markHeroImage(ctx, tx, recruitID, imageID); err != nil {
+			return imagesFail(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return imagesFail(err)
+	}
+	fmt.Printf("登録しました（公開中）: %s\n", imageID)
+	return 0
+}
+
+func (s *server) imagesReject(ctx context.Context, args []string) int {
+	if len(args) != 1 {
+		fmt.Println("usage: api images reject IMAGE_ID")
+		return 2
+	}
+	id, ok := parseUUIDLoose(args[0])
+	if !ok {
+		fmt.Printf("api images reject: error: argument image_id: invalid UUID value: '%s'\n", args[0])
+		return 2
+	}
+	if err := s.rejectImage(ctx, id); err != nil {
+		return imagesFail(err)
+	}
+	fmt.Println("取り下げました（実体も消しました）")
+	return 0
+}
+
+func (s *server) imagesReconcile(ctx context.Context, args []string) int {
+	hours := 1
+	if v, ok := flagValue(args, "--stuck-hours"); ok {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			fmt.Println("--stuck-hours は整数にしてください")
+			return 2
+		}
+		hours = n
+	}
+	counts, err := s.reconcile(ctx, hours, func(msg string) { fmt.Println(msg) })
+	if err != nil {
+		return imagesFail(err)
+	}
+	line := "報告だけです（何も変えていません）: "
+	for i, c := range counts {
+		if i > 0 {
+			line += "、"
+		}
+		line += fmt.Sprintf("%s=%d", c.Name, c.Count)
+	}
+	fmt.Println(line)
+	return 0
+}
+
+func (s *server) imagesFormfile(ctx context.Context) int {
+	rows, err := s.db.Query(ctx, "SELECT id, formfile FROM recruits WHERE formfile IS NOT NULL AND formfile <> '' ORDER BY id")
+	if err != nil {
+		return imagesFail(err)
+	}
+	n := 0
+	for rows.Next() {
+		var id int32
+		var f string
+		if err := rows.Scan(&id, &f); err != nil {
+			rows.Close()
+			return imagesFail(err)
+		}
+		fmt.Printf("求人 %d: %s\n", id, f)
+		n++
+	}
+	if err := rows.Err(); err != nil {
+		return imagesFail(err)
+	}
+	fmt.Printf("formfile に値のある求人: %d 件\n", n)
 	return 0
 }
