@@ -27,7 +27,7 @@ Infisical の権限と資格情報について、公式文書で確認したこ�
 | ボリューム | 中身 | 作り方 |
 |---|---|---|
 | `jobnavi-claude-config` | Claude Code の設定・ログイン・履歴・MCP の登録（`~/.claude`） | 作ったあとに `settings.json`・`CLAUDE.md`・履歴だけを写す。認証情報と `.claude.json` は写さない |
-| `jobnavi-infisical-config` | Infisical のマシン ID の資格情報（`~/.infisical`。権限 700）。開発コンテナの中ではログインしない（方針 8）。2027-01-01 までは、ユーザーのログイン状態もここへ移す仕組みがあり、その時点で `keyring` フォルダーが残っている（中身は未確認） | 空で作る |
+| `jobnavi-infisical-config` | Infisical のマシン ID の資格情報（`~/.infisical`。権限 700）。開発コンテナの中ではログインしない（方針 8）。2027-01-01 までは、ユーザーのログイン状態もここへ移す仕組みがあった。残っていた `keyring` と `infisical-config.json` は、同じ日に消した（ボリュームは空） | 空で作る |
 | `jobnavi-playwright-browsers` | Chromium（`~/.cache/ms-playwright`。キャッシュ） | 空で作る |
 | `devcontainer-shared-project-manager` | VS Code の Project Manager の一覧だけ（資格情報なし） | 他のプロジェクトと共有 |
 
