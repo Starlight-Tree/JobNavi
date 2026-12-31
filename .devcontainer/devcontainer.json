@@ -36,8 +36,8 @@
 		"docker-version": "docker --version && docker compose version",
 		"cli-tools": "bash .devcontainer/register-mcp.sh; bash .devcontainer/install-playwright.sh; for t in docker infisical claude; do command -v $t >/dev/null || echo missing: $t >&2; done"
 	},
-	// 起動のたびに: Infisical のユーザーのログイン状態を専用ボリュームに残し（再ビルドで消えないように）、MCP の登録が失われていたら登録し直す。失敗しても接続は妨げない。
-	"postStartCommand": "bash .devcontainer/persist-infisical-login.sh > /tmp/persist-infisical-login.log 2>&1 || true; bash .devcontainer/register-mcp.sh > /tmp/register-mcp.log 2>&1 || true",
+	// 起動のたびに: MCP の登録が失われていたら登録し直す。失敗しても接続は妨げない。
+	"postStartCommand": "bash .devcontainer/register-mcp.sh > /tmp/register-mcp.log 2>&1 || true",
 	"customizations": {
 		"vscode": {
 			"extensions": [
