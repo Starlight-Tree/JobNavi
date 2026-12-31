@@ -53,7 +53,7 @@ services:
       - backend-net
     restart: "no"
 
-  # ダミーの求人・アカウントを入れる（開発・テスト専用。すでにデータがあれば何もせず、既存の求人に demo_key を結ぶだけ。入れ直すときは README の「起動」の `--reset`）
+  # ダミーの求人・アカウントを入れる（開発・テスト専用。すでにデータがあれば何もせず、既存の求人に demo_key を結ぶだけ。入れ直すときは docs/development.md の「ダミーデータ」の `--reset`）
   seed:
     build: ./backend
     container_name: jobnavi-seed
@@ -97,7 +97,7 @@ services:
     restart: "no"
 
   # 検索エンジン（任意。profile: search）。Postgres が正で、これは写し（索引）。api に SEARCH_ENGINE=meilisearch を渡したときだけ使う（既定は使わない）。
-  # 起動: `docker compose --profile search up -d meilisearch`、索引づくり: `docker compose run --rm search-index`。docs/development.md の「検索エンジン（任意）」
+  # 起動: `docker compose --profile search up -d meilisearch`、索引づくり: `docker compose run --rm search-index`。docs/development.md の「Meilisearch（任意）」
   # backend-net（internal）にだけ置く。ホストには公開しない。MEILI_MASTER_KEY の既定は開発用の値（秘密ではない）。本番は別の値を Infisical などで渡す
   meilisearch:
     image: getmeili/meilisearch:v1.57.0
