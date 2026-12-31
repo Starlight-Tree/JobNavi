@@ -18,12 +18,12 @@ JobNavi の API（FastAPI + psycopg3）を Go に置き換えた記録。Go は 
 | `main.go` | 起動・サブコマンドの振り分け・`healthcheck`（`main.py`） |
 | `config.go` | 環境変数。設定ミスは別の値に切り替えず起動で止める（`settings.py`） |
 | `server.go` | 経路・404/405/500・422（pydantic 互換）・CORS（Starlette 互換） |
-| `recruits.go` `images_read.go` `search_engine.go` | 求人・件数・マスタ・公開の画像・Meilisearch の候補（`recruits.py` `image_queries.py` `search_engine.py`） |
+| `recruits.go` `images_read.go` `search_engine.go` | 求人・件数・マスタ・公開の画像（`/media` の配信を含む）・Meilisearch の候補（`recruits.py` `image_queries.py` `search_engine.py`） |
 | `jwt.go` `auth.go` `body.go` | JWT の検証（ES256 / RS256・JWKS）・プロフィール・JSON 本文の検査（`jwt_auth.py` `auth.py`） |
 | `hybrid_search.go` | ハイブリッド検索と求人の埋め込みづくり（2026-12-26 に Go で足した。元の Python は無い） |
 | `events.go` | 閲覧記録・関連・おすすめ・埋め込み（`recruit_events.py` `recruit_embeddings.py`） |
 | `garden.go` `security.go` `email.go` `uuidparse.go` | 園のログイン・試行制限・argon2id（`garden.py` `security.py`） |
-| `images_api.go` `image_service.go` `imageproc.go` `storage.go` `s3sign.go` | 園の画像 API・登録・検証と再エンコード・保存先（local / S3）・SigV4（`images_api.py` `image_service.py` `storage.py`） |
+| `images_api.go` `profile_images_api.go` `image_service.go` `imageproc.go` `storage.go` `s3sign.go` | 園の画像 API（求人の画像・法人のロゴとバナー）・登録・検証と再エンコード・保存先（local / S3）・SigV4（`images_api.py` `image_service.py` `storage.py`） |
 | `migrate.go` `migrations/` | マイグレーション（SQL は `go:embed`。`migrate.py`） |
 | `seed.go` `seed_data.go` `demo_images.json` `imagescli.go` `search_index.go` | `seed_demo.py` `seed_images.py` `images_cli.py` `search_index.py`。`seed_data.go` は Python のデータから生成した |
 

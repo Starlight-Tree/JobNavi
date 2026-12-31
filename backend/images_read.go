@@ -1,11 +1,15 @@
 package main
 
-// 画像の読み取り（公開 API 用）。backend/app/image_queries.py の移植。DB の行から、公開 URL などを組み立てる。
+// 画像の読み取り（公開 API 用）と、ローカル保存のときの公開画像の配信（/media）。backend/app/image_queries.py と images_api.py（/media）の移植。DB の行から、公開 URL などを組み立てる。
 // 公開 URL は、保存キーから組み立てる（署名付きではない）。保存キーの形は storage.go の checkKey。
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
 	"regexp"
 	"strings"
 
@@ -110,4 +114,31 @@ func (s *server) heroImages(ctx context.Context, ids []int32) (map[int32]imageIn
 		out[rid] = info
 	}
 	return out, rows.Err()
+}
+
+// ---- ローカル保存のときだけ、画像を配る（S3 / R2 では、公開 URL の配信元が配る）----
+
+var mediaTypes = map[string]string{"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+
+func (s *server) media(w http.ResponseWriter, r *http.Request) *httpError {
+	key := strings.TrimPrefix(r.URL.Path, "/media/")
+	ext := ""
+	if i := strings.LastIndex(key, "."); i >= 0 {
+		ext = key[i+1:]
+	}
+	mime, ok := mediaTypes[ext]
+	if !ok {
+		return newHTTPError(http.StatusNotFound, detailNoImage)
+	}
+	data, err := s.store.Get(r.Context(), key)
+	if err != nil {
+		return newHTTPError(http.StatusNotFound, detailNoImage)
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, bytes.NewReader(data))
+	return nil
 }
