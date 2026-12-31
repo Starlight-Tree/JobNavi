@@ -1,7 +1,7 @@
-# 開発コンテナのイメージ。Docker の CLI と Compose（docker compose のプラグイン）、curl・ca-certificates、gcloud、Playwright の Chromium に要るライブラリー、
+# 開発コンテナのイメージ。Docker の CLI と Compose（docker compose のプラグイン）、curl・ca-certificates、openssl、Playwright の Chromium に要るライブラリー、
 # Infisical CLI、Claude Code CLI（下の層）を足す。Python と Node は devcontainer.json の features が入れる。
 # 層の順は、変わりにくいものが上。ツールの版を上げたときに作り直すのは、その層から下だけになる。
-# ログイン情報はイメージに含めない（gcloud・Infisical・Claude Code は、それぞれ専用の名前付きボリューム。.devcontainer/docker-compose.yml）。
+# ログイン情報はイメージに含めない（Infisical・Claude Code は、それぞれ専用の名前付きボリューム。.devcontainer/docker-compose.yml）。
 # Chromium 本体も入れない（ボリューム playwright-browsers に、postCreateCommand の install-playwright.sh が取得する）。
 # Docker の CLI は Debian 13 のパッケージで、ソケットもデーモンも含まない。使うのは compose の構文の検査（scripts/verify.sh の lint 段）だけで、コンテナは操作できない。
 # Docker-outside-of-Docker の feature は使わない（ホストのソケットを dev にマウントするため）。
@@ -14,8 +14,7 @@ RUN export DEBIAN_FRONTEND=noninteractive \
     && docker --version \
     && docker compose version
 
-# gcloud（公式の apt リポジトリ。鍵は gpg --dearmor と signed-by で登録する）。MCP の headersHelper は、コンテナの起動の直後に Claude Code が実行するので、
-# postCreateCommand ではなくイメージに入れる（導入が間に合わず、gcloud が無いまま失敗するのを避ける）。openssl は GitHub MCP のヘルパー（JWT の署名）が使う。
+# openssl は、GitHub MCP のヘルパー（scripts/github-mcp-header.sh の JWT の署名）が使う。gcloud は入れない（GCP の操作はホストで行う。docs/access-separation.md）。
 # Debian のイメージは、取得した .deb を自動で消す設定（docker-clean）を持つ。cache mount に残すため、外す。
 RUN rm -f /etc/apt/apt.conf.d/docker-clean \
     && echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
@@ -23,12 +22,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     export DEBIAN_FRONTEND=noninteractive \
     && apt-get update -y \
-    && apt-get install -y --no-install-recommends apt-transport-https gnupg openssl \
-    && curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg | gpg --dearmor --yes -o /usr/share/keyrings/cloud.google.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" > /etc/apt/sources.list.d/google-cloud-sdk.list \
-    && apt-get update -y \
-    && apt-get install -y --no-install-recommends google-cloud-cli \
-    && gcloud --version
+    && apt-get install -y --no-install-recommends openssl
 
 # Playwright の Chromium に要るライブラリーとフォント（`playwright install-deps chromium` が入れるものと同じ 32 件。debian13 の tools 11 件 + chromium 21 件）。
 # 版は install-playwright.sh の PLAYWRIGHT_VERSION（@playwright/mcp@0.0.83 が依存する playwright の alpha 版）に合わせてある。

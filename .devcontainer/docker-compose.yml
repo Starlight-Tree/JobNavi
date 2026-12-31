@@ -36,7 +36,6 @@ services:
       - claude-config:/home/vscode/.claude
       - playwright-browsers:/home/vscode/.cache/ms-playwright
       - infisical-config:/home/vscode/.infisical
-      - gcloud-config:/home/vscode/.config/gcloud
       # Project Manager の projects.json（docunavi と jobnavi で共有。資格情報は入れない）。
       - shared-project-manager:/home/vscode/.project-manager
       # 依存とビルドの出力は、ホスト（macOS）のものと分ける。だから、dev の中では npm ci・build をしてよい
@@ -51,8 +50,6 @@ services:
       # 開発用の DB（ルートの Compose と同じ値）。API・画面のほかの設定は、scripts/dev.sh が渡す。
       # 秘密（GEMINI_API_KEY と、ログインの 3 つ）は、ここに書かない。ホストの scripts/dev-start.sh が、起動するプロセスにだけ渡す（docs/access-separation.md）
       DATABASE_URL: "postgresql://jobnavi:${LOCAL_DB_PASSWORD:-jobnavi-local}@db:5432/jobnavi"
-      # gcloud の日常の ID は閲覧専用のなりすまし（devcontainer.json の containerEnv と同じ値。変えるときは両方を直す）。
-      CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT: jobnavi-viewer@jobnavi-ops.iam.gserviceaccount.com
       INFISICAL_DISABLE_TELEMETRY: "true"
       INFISICAL_DISABLE_UPDATE_CHECK: "true"
     # 画面と API（scripts/dev.sh）。ルートの Compose の api・frontend は 3210・8210 なので、重ならない
@@ -71,8 +68,8 @@ volumes:
   dev-node-modules:
   dev-next:
   dev-app-media:
-  # 次の 4 つは、このプロジェクト専用（他のプロジェクトと共有しない）。ホストで 1 回ずつ作ってから起動する（無いと起動に失敗する）:
-  #   for v in claude-config playwright-browsers infisical-config gcloud-config; do docker volume create jobnavi-$v; done
+  # 次の 3 つは、このプロジェクト専用（他のプロジェクトと共有しない）。ホストで 1 回ずつ作ってから起動する（無いと起動に失敗する）:
+  #   for v in claude-config playwright-browsers infisical-config; do docker volume create jobnavi-$v; done
   # claude-config は、作ったあとに settings.json・CLAUDE.md・履歴だけを写す（認証情報と .claude.json は写さない。docs/access-separation.md）。
   claude-config:
     name: jobnavi-claude-config
@@ -82,9 +79,6 @@ volumes:
     external: true
   infisical-config:
     name: jobnavi-infisical-config
-    external: true
-  gcloud-config:
-    name: jobnavi-gcloud-config
     external: true
   # docunavi と jobnavi の両方が、同じ名前で参照する（Project Manager の projects.json だけ）。
   # external: ホストで 1 回 `docker volume create devcontainer-shared-project-manager` を実行してから起動する（無いと起動に失敗する）。

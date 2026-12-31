@@ -15,18 +15,15 @@
 		"ghcr.io/devcontainers/features/python:1": { "version": "3.13", "installTools": false },
 		"ghcr.io/devcontainers/features/go:1": { "version": "1.26" }
 	},
-	// CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT・INFISICAL_DISABLE_* は ./docker-compose.yml の dev の environment にも置いてある
+	// INFISICAL_DISABLE_* は ./docker-compose.yml の dev の environment にも置いてある
 	// （Compose ベースで containerEnv が効くかは未確認なので両方。変えるときは両方を直す）。
-	// CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT: gcloud の日常の ID を、閲覧専用のサービスアカウント（運用用プロジェクト jobnavi-ops）へのなりすましに固定する。
-	// 書き込みは、コマンドごとに明示する（docs/access-separation.md）。そのサービスアカウントは作成済み（2026-11-20）。なりすましの実機での動作は未確認。
 	"containerEnv": {
 		"TZ": "Asia/Tokyo",
-		"CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT": "jobnavi-viewer@jobnavi-ops.iam.gserviceaccount.com",
 		"INFISICAL_DISABLE_TELEMETRY": "true",
 		"INFISICAL_DISABLE_UPDATE_CHECK": "true"
 	},
 	// ポートは ./docker-compose.yml の dev が 127.0.0.1:3200（画面）と 127.0.0.1:8200（API）でホストに公開している。forwardPorts は足さない。
-	// 専用ボリュームは、新規作成直後は root 所有になりうるので、vscode が書けるようにする（infisical は権限 700、gcloud は親の ~/.config も直す）。
+	// 専用ボリュームは、新規作成直後は root 所有になりうるので、vscode が書けるようにする（infisical は権限 700）。
 	// cli-tools: 次を順番に実行する。失敗してもコンテナの作成は止まらない（最後のコマンドの終了コードが 0 のため）。
 	//   1. register-mcp.sh: MCP を user スコープに「無ければ登録」（専用ボリューム内）
 	//   2. install-playwright.sh: Chromium の取得と起動確認（ブラウザーは専用ボリュームに入る）
@@ -35,10 +32,9 @@
 		"claude-volume": "sudo chown -R vscode:vscode /home/vscode/.claude",
 		"project-manager-volume": "sudo chown -R vscode:vscode /home/vscode/.project-manager",
 		"infisical-volume": "sudo chown -R vscode:vscode /home/vscode/.infisical && chmod 700 /home/vscode/.infisical",
-		"gcloud-volume": "sudo chown vscode:vscode /home/vscode/.config && sudo chown -R vscode:vscode /home/vscode/.config/gcloud && chmod 700 /home/vscode/.config/gcloud",
 		"app-volumes": "sudo chown vscode:vscode frontend/node_modules frontend/.next /data/media",
 		"docker-version": "docker --version && docker compose version",
-		"cli-tools": "bash .devcontainer/register-mcp.sh; bash .devcontainer/install-playwright.sh; for t in gcloud docker infisical claude; do command -v $t >/dev/null || echo missing: $t >&2; done"
+		"cli-tools": "bash .devcontainer/register-mcp.sh; bash .devcontainer/install-playwright.sh; for t in docker infisical claude; do command -v $t >/dev/null || echo missing: $t >&2; done"
 	},
 	// 起動のたびに: Infisical のユーザーのログイン状態を専用ボリュームに残し（再ビルドで消えないように）、MCP の登録が失われていたら登録し直す。失敗しても接続は妨げない。
 	"postStartCommand": "bash .devcontainer/persist-infisical-login.sh > /tmp/persist-infisical-login.log 2>&1 || true; bash .devcontainer/register-mcp.sh > /tmp/register-mcp.log 2>&1 || true",
