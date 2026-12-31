@@ -35,10 +35,10 @@ function toInts(value: string | string[] | undefined): number[] {
   return [...new Set(codes)].sort((a, b) => a - b);
 }
 
-/** キーワードを整える。空白（全角を含む）の連なりを 1 つの半角の空白にし、前後を落とし、上限で切る。 */
+/** キーワードを整える。空白（全角を含む）の連なりを 1 つの半角の空白にし、前後を落とし、上限で切る（文字の数で数え、絵文字を半分に割らない）。 */
 export function normalizeKeyword(value: string | string[] | undefined): string {
   const first = Array.isArray(value) ? value[0] : value;
-  return (first ?? '').replace(/\s+/g, ' ').trim().slice(0, KEYWORD_MAX_LENGTH);
+  return [...(first ?? '').replace(/\s+/g, ' ').trim()].slice(0, KEYWORD_MAX_LENGTH).join('');
 }
 
 /** URL のクエリを、検索の条件にする。数字でない値・重複は捨てる（API へ 422 になる値を渡さない）。 */

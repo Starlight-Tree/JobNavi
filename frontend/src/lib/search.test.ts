@@ -75,6 +75,10 @@ describe('キーワード（q）', () => {
     expect(normalizeKeyword('あ'.repeat(KEYWORD_MAX_LENGTH + 20))).toHaveLength(KEYWORD_MAX_LENGTH);
   });
 
+  it('上限で切るとき、絵文字を半分に割らない（API と同じく文字の数で数える）', () => {
+    expect(normalizeKeyword('あ'.repeat(KEYWORD_MAX_LENGTH - 1) + '🌿🌿')).toBe('あ'.repeat(KEYWORD_MAX_LENGTH - 1) + '🌿');
+  });
+
   it('URL の q を読み、クエリへ戻す（条件のあと・ページの前。空なら入れない）', () => {
     const sel = parseSelection({ q: '温室　夜勤', area: '3', page: '2' });
     expect(sel.q).toBe('温室 夜勤');
