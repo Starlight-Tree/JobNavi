@@ -40,7 +40,7 @@ docker compose run --rm seed-images   # dummy images
 docker compose up -d --build
 ```
 
-Open <http://localhost:3210> (API health: <http://localhost:8210/health>). The dummy garden account is local only: `hoshiniwa-garden@example.com` with the password `star-garden-demo`, at <http://localhost:3210/garden/login>. Job seekers sign in with Google, which needs an OAuth client. Its redirect URI is registered for the development port 3200, so Google sign-in is not expected to work from this quick start (port 3210).
+Open <http://localhost:3210> (API health: <http://localhost:8210/health>). The dummy garden account is local only: `hoshiniwa-garden@example.com` with the password `star-garden-demo`, at <http://localhost:3210/garden/login>. Job seekers sign in with Google, which needs your own OAuth client. To use it from this quick start (port 3210), also register the redirect URI for port 3210 ([docs/development.md](docs/development.md), "Google でのログイン"); with only the port-3200 URI registered, sign-in is not expected to work.
 
 Development happens in the dev container (`.devcontainer/`, "Reopen in Container" in VS Code). Inside it, `scripts/dev.sh` serves the same screens at <http://localhost:3200>.
 

@@ -18,6 +18,8 @@ README の Quick start の続き。ローカルでの開発・テスト・ダミ
 
 ふだんの開発では、API と画面を、開発コンテナの中のプロセスとして動かす。画面は <http://localhost:3200>、API は <http://localhost:8200/health>（ほかのローカルのサービスと同時に動かすため、固定）。
 
+初めて開発コンテナを作るときは、先にホストでボリュームを作る（無いと起動に失敗する。[access-separation.md](access-separation.md) の「開発コンテナのボリューム」）。
+
 ```bash
 # 秘密を渡して起動する（ホストの端末で。開発コンテナは先に起動しておく）
 scripts/dev-start.sh watch <Infisical のプロジェクト ID>
@@ -25,8 +27,8 @@ scripts/dev-start.sh watch <Infisical のプロジェクト ID>
 scripts/dev.sh watch
 ```
 
-- `scripts/dev.sh` は、マイグレーションを流し、API をビルドして起動し、画面の開発サーバー（`next dev`）を起動する。Ctrl+C で両方止まる。画面は保存すると反映される。Go は、`watch` を付けていれば、保存すると Air（`scripts/air.toml`）がビルドして API を入れ替える（ビルドに失敗したら、前の版で動く）。付けていなければ、起動し直す。マイグレーションを足したときは、どちらも起動し直す。
-- 秘密は `GEMINI_API_KEY`（ハイブリッド検索）と、ログインの 3 つ（`BETTER_AUTH_SECRET`・`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`）。`scripts/dev-start.sh` が、ホストの Infisical のログインで読み、名前だけを `docker exec -e` に渡す。無い秘密の機能（Google でのログイン、ハイブリッド検索）は、なしで起動する。開発コンテナの中では Infisical にログインしない（[access-separation.md](access-separation.md)）。
+- `scripts/dev.sh` は、マイグレーションを流し、API をビルドして起動し、画面の開発サーバー（`next dev`）を起動する。Ctrl+C で両方止まる。画面は保存すると反映される。Go は、`watch` を付けていれば、保存すると Air（`scripts/air.toml`）がビルドして API を入れ替える（ビルドに失敗したら、前の版で動く）。付けていなければ、起動し直す。マイグレーションを足したときは、`watch` を付けていても、`scripts/dev.sh` を起動し直す。
+- 秘密は `GEMINI_API_KEY`（ハイブリッド検索）と、ログインの 3 つ（`BETTER_AUTH_SECRET`・`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`）。`scripts/dev-start.sh` が、ホストの Infisical のログインで読み、名前だけを `docker exec -e` に渡す。渡されなかった秘密を使う機能（Google でのログイン、ハイブリッド検索）は、使えないまま起動する。開発コンテナの中では Infisical にログインしない（[access-separation.md](access-separation.md)）。
 - 依存は、`package.json` と `package-lock.json` が前に入れたときと同じなら入れ直さない。`frontend/node_modules` と `frontend/.next` は開発コンテナ専用のボリュームなので、中で `npm ci`・`npm run build` をしても、ホストの物とは混ざらない。
 - 画像の保存先は、開発コンテナ専用のボリューム（`/data/media`）。空のときだけ、ルートの Compose のボリューム（`jobnavi_dev-media`。読み取り専用で見える）から写す。DB は共用なので、写したあとに片方で足した画像は、もう片方では表示されない。
 - **DB が空のとき**は、開発コンテナの中で次を 1 回ずつ流してから、`scripts/dev.sh` を起動する（`dev.sh` は、ダミーデータを入れない）。
@@ -42,6 +44,7 @@ scripts/dev.sh watch
 
 API と画面を別々のコンテナで動かす形も残してある。ポートは画面 3210、API 8210 で、開発コンテナの画面と同時に動かせる（DB は同じ）。
 `frontend` は、起動のときに依存を `npm ci` で入れる（`package-lock.json` のとおりに入れ、ロックは書き換えない）。`package.json` と `package-lock.json` が前に入れたときと同じなら飛ばす（再起動のたびに入れ直さない）。依存を変えたら、`package-lock.json` まで更新してから `docker compose restart frontend`（食い違っていると、`npm ci` が止まってログに出る）。
+止めるのは `docker compose down`。DB ごと消すなら `docker compose down -v`（画像のボリュームも消える）。
 
 ## テスト
 
@@ -50,6 +53,8 @@ cd backend && TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/postgres g
 
 cd frontend && npm ci && npm test && npm run build && npm run typecheck   # typecheck は build の後
 ```
+
+`TEST_DATABASE_URL` の値は例。テスト専用の Postgres 17 を別に用意して、その URL を渡す（開発用の `db` には向けない）。
 
 上の検査と、版の整合・compose の構文・`scripts/` のテストを、まとめて流すには `scripts/verify.sh [段]`（段: `backend` `frontend` `lint` `scripts` `all`）。
 CI に近い検査で、同じではない（依存の導入とイメージのビルドをしない。Node・Go やツールの版が違いうる。主な違いは、スクリプト冒頭のコメントに書いてある）。
@@ -75,6 +80,7 @@ Go のテストは、テンプレートの DB を 1 つ作り（`db/schema.sql` 
 `seed` と `seed-images` は、開発・テスト専用。`DEMO_DATA=allow` が無いと実行を拒否する。本番の DB に向けない。
 
 ```bash
+# ルートの Compose（ホストの端末で）。開発コンテナの中での形は、下の文
 docker compose run --rm seed seed --reset            # ダミーデータだけ入れ直す
 docker compose run --rm seed seed --extend           # 求人を 30 件構成（園 12・表示 26・非表示 4）に増やす
 docker compose run --rm seed seed --reset --extend   # 入れ直して 30 件にする
@@ -90,6 +96,7 @@ docker compose run --rm seed seed --reset --extend   # 入れ直して 30 件に
 適用の前に、必ず DB のバックアップを取る（[docs/image-storage.md](image-storage.md)）。
 
 ```bash
+# ルートの Compose（ホストの端末で）。開発コンテナの中での形は、下の文
 docker compose run --rm migrate migrate --status    # 読むだけ
 docker compose run --rm migrate migrate --dry-run   # 事前検査だけ
 docker compose run --rm migrate                                   # 適用
@@ -100,10 +107,18 @@ docker compose run --rm migrate                                   # 適用
 ## Google でのログイン
 
 - Google でのログインには、Google Cloud Console で作る OAuth クライアント（種類: ウェブ。コマンドや API は無い）が要る。リダイレクト URI は `http://localhost:3200/api/auth/callback/google`（開発コンテナの画面）。ルートの Compose（3210）でもログインするなら、`http://localhost:3210/api/auth/callback/google` も登録する（登録していなければ、3210 ではログインできない見込み。未確認）。
-- そのあと、`scripts/login-secrets.sh <Infisical のプロジェクト ID>` で 3 つの値を登録する（クライアント ID とシークレットは、画面に出さずに入力する。`BETTER_AUTH_SECRET` はその場で 1 回だけ作り、作り直さない）。どちらもホストの端末で流す。起動は `scripts/dev-start.sh <プロジェクト ID>`（ルートの Compose なら `infisical run --projectId <プロジェクト ID> --env dev -- docker compose up -d`）。
+- そのあと、`scripts/login-secrets.sh <Infisical のプロジェクト ID>` で 3 つの値を登録する（クライアント ID とシークレットは、画面に出さずに入力する。`BETTER_AUTH_SECRET` はその場で 1 回だけ作り、作り直さない）。起動は `scripts/dev-start.sh <プロジェクト ID>`（ルートの Compose なら `infisical run --projectId <プロジェクト ID> --env dev -- docker compose up -d`）。登録も起動も、ホストの端末で流す。
 - Infisical を使わないときは、`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`・`BETTER_AUTH_SECRET`（32 文字以上のランダムな値。例: `openssl rand -base64 32`）を、ホストのシェルの環境変数に入れて、引数なしの `scripts/dev-start.sh` で起動する（ルートの Compose なら、`.env`（Git に入れない）に書いて `docker compose up -d`）。
+- **`BETTER_AUTH_SECRET` は、決めたら変えない。** DB の `auth_jwks` の署名鍵と、`auth_account` の Google のトークンを暗号化しているため。変えると、全員がログアウトに見え、画面のログに `Failed to decrypt private key` と出る。直すには `auth_jwks` の行を消す必要がある（消す前に確認する）。
 - 画面を使う前に `migrate`（マイグレーション 0004 が `auth_` の表を足す）を 1 回流す（`scripts/dev.sh` は自分で流す）。先に画面を使ったときは、画面を起動し直す。
 - 値が無いときは、ログイン画面に「Google でのログインは、まだ設定されていません」と出る。シークレットは画面のプロセス（Better Auth）だけに渡し、API には渡さない。
+- 画面（Better Auth）は、API と同じ DB の資格情報（`DATABASE_URL`）を使う（表ごとの権限分けは、まだしていない）。コードが使うのはログインの表（`auth_`）だけで、アプリのデータは API 経由。
+- ダミーの求職者は `hoshiniwa-user@example.com`（`seed` が作る。パスワードもあるが、画面は Google でのログインだけ）。確認済みの同じメールアドレスの Google アカウントで初めてログインしたとき、このアカウントに結ばれる。
+
+## 求人検索の条件と診断
+
+- **条件（雇用形態・エリア・乗り場・職種）:** 同じ種類の中は OR、種類の間は AND で絞る（`backend/recruits.go` の `buildWhere`）。
+- **3 問の診断（`/diagnosis`）:** 答えと求人の条件が合う数を数えるだけで、AI も学習も使わない。対象は、API が返す先頭 50 件の求人（`frontend/app/(site)/diagnosis/page.tsx` の `POOL`）。
 
 ## ハイブリッド検索（任意）
 
@@ -123,7 +138,15 @@ SEARCH_ENGINE=hybrid infisical run --projectId <ID> --env dev -- docker compose 
   - 合わせ方: RRF（それぞれの 1/(60+順位) を足す）。両方で上位の求人が上に来る。
   - 拡張（pgvector・pg_textsearch）は足さず、SQL で全件を計算する（表示中の 26 件で、言葉の順位は約 1 ミリ秒。2026-12-26 に使い捨ての DB で測った）。求人が数千件を超えたら、索引のある拡張に替える。
   - 表示中か・条件・権限は、これまでどおり SQL が判定する。`/api/facets` も同じ候補を使う。
-- **0.04 の決め方:** 2026-12-26 に、本物のモデルで、`seed` の求人 26 件と検索語 14 個（合う求人がある語 8・無い語 6）の類似度を測って決めた。最も近い求人と中央値の差は、ある語のうち 7 語で 0.042〜0.088、無い語で 0.014〜0.036。残りの 1 語（「人と話すのが好き」0.034）は、無い語と区別が付かず、0 件になる。同じ 14 個で決めて確かめた値なので、ほかの語での当たり方は分からない。類似度そのものに固定の線を引かないのは、検索語によって水準が違い、関係のない語でも 0.6 前後になるため。
+- **0.04 の決め方:** 2026-12-26 に、本物のモデルで、`seed` の求人 26 件と検索語 14 個（合う求人がある語 8・無い語 6）の類似度を測って決めた。
+
+  | 検索語 | 語数 | 最も近い求人と中央値の差 |
+  |---|---|---|
+  | 合う求人がある | 7 | 0.042〜0.088 |
+  | 合う求人がある（「人と話すのが好き」） | 1 | 0.034 |
+  | 合う求人が無い | 6 | 0.014〜0.036 |
+
+  「人と話すのが好き」は、合う求人が無い語と区別が付かず、0 件になる。同じ 14 個で決めて確かめた値なので、ほかの語での当たり方は分からない。類似度そのものに固定の線を引かないのは、検索語によって水準が違い、関係のない語でも 0.6 前後になるため。
 - **`LIKE` に戻るとき:** 埋め込みを作れない（届かない・エラー・応答が不正・同時に 5 本目以降）、検索語の文字と数字が 1 つ以下。作れなかったあとは、10 秒間は聞かない。戻るかどうかは要求ごとに決まるので、その前後では、一覧のページどうしや、一覧と `/api/facets` の件数が食い違うことがある。
 - **API を呼ぶ回数:** 検索語 1 つにつき 1 回。直近の 500 語は api のメモリーに覚えておく（再起動で消える）。
 - **外に送るもの:** 検索語と、求人の文章（どちらも Gemini API へ）。無料キーでは、送った内容が Google の製品の改善に使われる。
@@ -132,9 +155,9 @@ SEARCH_ENGINE=hybrid infisical run --projectId <ID> --env dev -- docker compose 
 - **設定（環境変数）:** `SEARCH_ENGINE=hybrid`、`GEMINI_API_KEY`（必須。無いと起動で止まる）。
 - **テスト:** 偽の Gemini（`backend/hybrid_search_test.go` の `fakeGemini`）で、並び・退避・呼ぶ回数・埋め込みづくりを確かめる。本物のモデルでの検索の質は、CI では確かめない。
 
-## 検索エンジン（任意）
+## Meilisearch（任意）
 
-キーワード（`q`）の検索は、Meilisearch に切り替えることもできます（2026-11-22 に足した。既定は使わない）。**Postgres が正で、Meilisearch は写し（索引）**です。
+キーワード（`q`）の検索は、Meilisearch に切り替えることもできます（2026-11-22 に足した。既定は使わない。`scripts/dev.sh` は対応していないので、ルートの Compose で使う）。**Postgres が正で、Meilisearch は写し（索引）**です。
 
 ```bash
 docker compose --profile search up -d meilisearch      # 検索エンジンを起動（backend-net の中だけ。ホストには公開しない）
@@ -154,7 +177,7 @@ SEARCH_ENGINE=meilisearch docker compose up -d api      # ルートの Compose �
 - **言語は日本語に固定:** 自動判定だと、漢字だけの語（「温室」）が中国語と判定され、0 件になった（2026-11-22、開発 DB の 26 件で確認）。
 - **Postgres との違い（同じ 26 件で比べた）:** Meilisearch は単語単位。1 文字の「室」は 0 件（Postgres は 5 件）。タイポ許容があり、「ガイト」が「ガイド」に当たる（Postgres は 0 件）。「おんしつ」→「温室」（読み）は、どちらも当たらない。それ以外の語（温室・ガイド・半角カナ・ひらがな・`(架空の住所)` など）は、件数が同じ。
 - **設定（環境変数）:** `SEARCH_ENGINE`（`postgres` / `hybrid` / `meilisearch`。既定 `postgres`。別の値は起動で止まる）、`MEILI_URL`（`SEARCH_ENGINE=meilisearch` のとき必須。http(s) の URL）、`MEILI_API_KEY`（ASCII の印字できる文字だけ。違えば起動で止まる）、`MEILI_TIMEOUT_SECONDS`（既定 2、1〜30）。Compose では `MEILI_MASTER_KEY`（既定は開発用の値）を、`meilisearch` の鍵と、api・`search-index` の `MEILI_API_KEY` に渡す。`meilisearch` は profile: search なので、`.env` で常用するときは `COMPOSE_PROFILES=search` も要る。
-- **本番:** 置き場は未決。永続ディスクと常駐が要り、Cloud Run のスケールゼロでは索引が消える。マスターキーは開発用の既定値（秘密ではない）とは別の値にし、API には検索だけのキーを渡す（`MEILI_API_KEY`）。
+- **本番:** 本番環境は無い（README の「アーキテクチャ」）。置くなら、永続ディスクと常駐が要り、Cloud Run のスケールゼロでは索引が消える。マスターキーは開発用の既定値（秘密ではない）とは別の値にし、API には検索だけのキーを渡す（`MEILI_API_KEY`）。
 - **テスト:** 偽のエンジン（`backend/search_test.go` の `fakeMeili`）で、呼び方・並び・退避・索引の作り直しを確かめる。本物のエンジンの検索の質は、CI では確かめない。
 
 ## 園のログインの試行制限と CORS
@@ -164,7 +187,7 @@ SEARCH_ENGINE=meilisearch docker compose up -d api      # ルートの Compose �
 - 設定（環境変数）: `GARDEN_LOGIN_MAX_FAILURES`（既定 5。1〜1000）、`GARDEN_LOGIN_WINDOW_MINUTES`（既定 15。1〜10080）。整数でない値・範囲外は、API の起動で止まる（別の値には切り替えない）。
 - 限界: そのメールを知っている人が、わざと失敗を重ねると、その園のログインを窓の間だけ止められる（正当な利用者も入れなくなる）。IP の制限・CAPTCHA は無い。
 - **CORS**（`backend/server.go`）: `CORS_ORIGINS`（既定 `http://localhost:3000`）の許可元に、GET・POST・PUT・PATCH・DELETE を許す。画面は API をサーバー側から呼ぶので、ふだんはブラウザーの CORS を通らない。
-- 確認: 試行制限は `garden_test.go`、CORS は `golden_test.go`、設定値は `unit_test.go` の `TestConfigErrors`、表の形・復旧は `cli_test.go`。本番の DB への適用と、実際のブラウザーでの確認は未実施。
+- 確認: 試行制限は `garden_test.go`、CORS は `golden_test.go`、設定値は `unit_test.go` の `TestConfigErrors`、表の形・復旧は `cli_test.go`。実際のブラウザーでの確認は未実施。
 
 ## E2E（表示名の保存）
 

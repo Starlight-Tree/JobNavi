@@ -40,7 +40,7 @@ docker compose run --rm seed-images   # ダミーの画像
 docker compose up -d --build
 ```
 
-<http://localhost:3210> を開きます（API の死活確認: <http://localhost:8210/health>）。ダミーの園のアカウントはローカル専用で、`hoshiniwa-garden@example.com`、パスワード `star-garden-demo`、<http://localhost:3210/garden/login> から入ります。求職者は Google でログインします（OAuth クライアントの登録が要ります）。登録する戻り先は開発用の 3200 番なので、この手順（3210 番）のままでは Google でログインできない見込みです。
+<http://localhost:3210> を開きます（API の死活確認: <http://localhost:8210/health>）。ダミーの園のアカウントはローカル専用で、`hoshiniwa-garden@example.com`、パスワード `star-garden-demo`、<http://localhost:3210/garden/login> から入ります。求職者は Google でログインします。自分の OAuth クライアントの登録が要り、この手順（3210 番）で使うときは、戻り先に 3210 番の URL も登録します（[docs/development.md](docs/development.md) の「Google でのログイン」。3200 番だけの登録では、ログインできない見込みです）。
 
 開発は、開発コンテナ（`.devcontainer/`。VS Code の「Reopen in Container」）で行います。中で `scripts/dev.sh` を実行すると、同じ画面が <http://localhost:3200> で動きます。
 

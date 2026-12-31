@@ -1,7 +1,7 @@
 # 権限と資格情報の分離
 
-プロジェクトごとに、資格情報と権限を分ける方針と、その実装の現状です。**状態（2026-11-20）:** 開発コンテナの受け皿（ボリューム・イメージ・スクリプト）は用意済みです。Infisical のプロジェクト `jobnavi` は作成済みです（下の表）。GCP の閲覧専用サービスアカウントは、2027-01-01 に廃止しました（方針 3）。
-GitHub App は未作成です（作成の手順は「作成の手順」）。Infisical のマシン ID は作りません（2026-11-20 の決定。下の表）。再ビルドと接続の確認は未実施です。
+プロジェクトごとに、資格情報と権限を分ける方針と、その実装の現状です。**状態（2027-01-01 に GCP の項と再ビルドの確認を更新。ほかは 2026-11-20 のまま）:** 開発コンテナの受け皿（ボリューム・イメージ・スクリプト）は用意済みです。Infisical のプロジェクト `jobnavi` は作成済みです（下の表）。GCP の閲覧専用サービスアカウントは、2027-01-01 に廃止しました（方針 3）。
+GitHub App は未作成です（作成の手順は「作成の手順」）。Infisical のマシン ID は作りません（2026-11-20 の決定。下の表）。再ビルドは、2027-01-01 に確かめました（報告。CLI の `devcontainer up`。gcloud が無いこと・Claude のログイン・DB への接続・画面 3200 と API 8200 の 200 の応答を見た。秘密を渡さずに起動したので、Google でのログインとハイブリッド検索は見ていない）。VS Code の「Reopen in Container」・Chromium の起動・各 MCP の接続は未確認です。
 Infisical の権限と資格情報について、公式文書で確認したことと、確認できていないことは「Infisical の権限と資格情報」。
 
 ## 方針
@@ -13,6 +13,7 @@ Infisical の権限と資格情報について、公式文書で確認したこ�
 5. 権限は、必要な環境・パス・秘密・リソースだけに絞る（閲覧専用、1 リポジトリ限定）。Infisical の Viewer は「プロジェクト全体の読み取り専用」で、環境やパスでは絞れない（文書の文言からの導出）。値も読めるものとして扱う（「Infisical の権限と資格情報」）。
 6. コンテナごとに、必要な秘密だけを読めるようにする（開発コンテナのマシン ID を作るときは、開発用の秘密だけにする。GitHub App の鍵は別プロジェクトで、ユーザーのログインでだけ読む）。
    ただし、マシン ID を作って絞っても、コンテナにユーザーのログインが残っていると、届く範囲は、そのユーザーの範囲になりうる（推定。「Infisical の権限と資格情報」）。このコンテナは、ユーザーのログインを再ビルド後も残す設計（`.devcontainer/persist-infisical-login.sh`）で、コンテナの端末でのユーザーのログインと、専用のマシン ID で絞ることは、同時には成り立たない恐れがある（推定）。未解決。
+   今は、開発コンテナの中ではログインしない（方針 8）。ログインを残す仕組み（`persist-infisical-login.sh`）は、今も起動のたびに流れる（`.devcontainer/devcontainer.json` の `postStartCommand`）。
 7. 書き込みは、コマンドごとに明示して、承認を得てから行う。
 8. 開発コンテナの中では、API と画面を動かす（2026-12-29 の決定）。そのため、開発コンテナは開発用の DB に届く。以前は、Docker のプロキシを挟んで、DB にも届かせていなかった（プロキシは外した）。
    アプリの秘密は、コンテナ全体の環境変数には入れない。ホストの `scripts/dev-start.sh` が、ホストの人間の Infisical のログインで読み、起動する `scripts/dev.sh` にだけ渡す。`dev.sh` は、`GEMINI_API_KEY` を API のプロセスだけ、ログインの 3 つを画面のプロセスだけに渡す。
@@ -27,11 +28,11 @@ Infisical の権限と資格情報について、公式文書で確認したこ�
 | ボリューム | 中身 | 作り方 |
 |---|---|---|
 | `jobnavi-claude-config` | Claude Code の設定・ログイン・履歴・MCP の登録（`~/.claude`） | 作ったあとに `settings.json`・`CLAUDE.md`・履歴だけを写す。認証情報と `.claude.json` は写さない |
-| `jobnavi-infisical-config` | Infisical のマシン ID の資格情報と、ユーザーのログイン状態（`~/.infisical`。権限 700）。ログイン状態は、`.devcontainer/persist-infisical-login.sh` が起動のたびにここへ移す（暗号化のパスフレーズも同じボリューム。ソースで確認。動かした結果は未確認） | 空で作る |
+| `jobnavi-infisical-config` | Infisical のマシン ID の資格情報と、ユーザーのログイン状態（`~/.infisical`。権限 700）。ログイン状態は、`.devcontainer/persist-infisical-login.sh` が起動のたびにここへ移す（暗号化のパスフレーズも同じボリューム。ソースで確認。動かした結果は未確認）。今は、開発コンテナの中ではログインしない（方針 8） | 空で作る |
 | `jobnavi-playwright-browsers` | Chromium（`~/.cache/ms-playwright`。キャッシュ） | 空で作る |
 | `devcontainer-shared-project-manager` | VS Code の Project Manager の一覧だけ（資格情報なし） | 他のプロジェクトと共有 |
 
-`.devcontainer/docker-compose.yml` が、5 つとも外部ボリュームとして参照します。起動の前に、ホストで 1 回ずつ作ります（無いと起動に失敗します）。
+`.devcontainer/docker-compose.yml` が、4 つとも外部ボリュームとして参照します。起動の前に、ホストで 1 回ずつ作ります（無いと起動に失敗します）。
 
 ```bash
 for v in claude-config playwright-browsers infisical-config; do docker volume create jobnavi-$v; done
@@ -66,7 +67,7 @@ docker volume create devcontainer-shared-project-manager   # 他のプロジェ�
 | Infisical のプロジェクト | `jobnavi`（使うのは環境 `dev`）、`jobnavi-github-app`（環境 `prod`。GitHub App の鍵だけ） | `jobnavi`: 作成済み（2026-11-20。コンテナのユーザーのログインで `infisical sm projects create`。ID `5851ffe9-3b94-40d0-8ac1-b9ea0e8708cb`、スラッグ `jobnavi-lk3q`。環境は dev・staging・prod が既定で付いた。報告。作成時の出力）。`jobnavi-github-app`: **未作成** |
 | Infisical のマシン ID | **作らない**（2026-11-20 の決定）。エージェントに読ませる値が必要になったら、`jobnavi` とは別の Infisical プロジェクトに置き、そのプロジェクトだけの Viewer にする（Viewer はプロジェクト全体で、環境・パスでは絞れない）。ログインの 3 つの値は `jobnavi` に残し、ホストの人間のログインだけが読む | 無料プランの上限は、人間とマシン ID を合わせて 5 つ（公式の資料どうしで食い違う点あり。未確認） |
 | GitHub App | `jobnavi-agent-actions`（`JobNavi` だけにインストール。`Actions: write`、`Metadata: read`） | **未作成** |
-| アプリの秘密（R2 の `STORAGE_S3_*` など） | 今は Git 管理外の `.env`。Infisical の `jobnavi` への移行は未実施 | ログインの 3 つ（`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`・`BETTER_AUTH_SECRET`）だけは、2026-11-20 に `jobnavi` の `dev` へ登録した（`scripts/login-secrets.sh`。報告。名前と文字数だけ確認。値は見ていない） |
+| アプリの秘密（R2 の `STORAGE_S3_*` など） | 今は Git 管理外の `.env`。Infisical の `jobnavi` への移行は未実施 | ログインの 3 つ（`GOOGLE_CLIENT_ID`・`GOOGLE_CLIENT_SECRET`・`BETTER_AUTH_SECRET`）は、2026-11-20 に `jobnavi` の `dev` へ登録した（`scripts/login-secrets.sh`。報告。名前と文字数だけ確認。値は見ていない）。`GEMINI_API_KEY`（ハイブリッド検索の無料キー）は、2026-12-26 に同じ `dev` へ登録した（報告。値は見ていない。指紋の一致を確認） |
 
 GCP の 2 つのプロジェクトは、組織 `Starlight-Tree`（975415902896。2026-12-31 に `dev-cloud` から改名）の下にあります。フォルダーは役割ごと（`Production`・`Development`・`Common`）です。`jobnavi-ops` は 2027-01-01 に削除しました（`gcloud projects undelete` で戻せるのは 2027-01-30 ごろまで）。旧 `hoshiniwa-job-app`・`hoshiniwa-job-ops` は 2026-11-20 に削除しました（空で、Gemini の呼び出しは直近 14 日で 0 件。`gcloud projects undelete` で戻せる 30 日は、2026-12-20 に過ぎた）。フォルダーを作るために付けた組織の `roles/resourcemanager.folderAdmin` は、2026-11-20 に取り外しました。
 
@@ -107,7 +108,7 @@ GCP の 2 つのプロジェクトは、組織 `Starlight-Tree`（975415902896�
 - 公式文書: 自分のコンピューターでエージェントを動かすなら、コンテナか VM に隔離することを勧める。隔離しないと、エージェントは自分のユーザーとして、ファイルと Infisical CLI のログインを使える（Agent Vault の文書）。敏感な作業は、ほかの資格情報の無い専用のホストかコンテナで、マシン ID を使って動かすことを勧める（PAM の文書）。
 - ソースで確認（このリポジトリ。動かしてはいない）: `.claude/hooks/guard-deploy-cli.py` が確認なしで通すのは、version と help（`INFISICAL_SAFE_FIRST`）と、`infisical run -- <コマンド>` の <コマンド> が通常のスクリプトなどのとき。<コマンド> が値を表示しうるもの（`env`・`cat`・`python -c` など）のとき・<コマンド> を判別できないとき・`infisical user` は、確認に回す。`infisical run -- <コマンド>` は、秘密を環境変数に入れて任意のコマンドを動かすので、ログインが残っていれば、確認なしで、値を使うコマンドを動かせると読める（推定）。
 - **推定（文書が直接は述べていない）: 専用のマシン ID の権限を絞っても、コンテナにユーザーのログインが残る限り、エージェントの届く範囲は、そのユーザーの範囲になりうる。** 絞るには、①マシン ID の権限を絞る、②ほかの経路（ユーザーのログイン、トークン）を取り除く、の両方が要る。「構造的に絞られる」とは言わない。
-- 未解決: GitHub App の鍵を「コンテナのユーザーのログインでだけ読む」（方針 6、作成の手順 3）は、上の推定と両立しない恐れがある。この環境は、ユーザーのログインを再ビルド後も残す設計（`persist-infisical-login.sh`。利用者が決定。使い終わったら `infisical logout` で消せる）なので、「ログインが残る限り」の前提は、この環境で成り立ちうる。読んだらすぐ `infisical logout` する、ログインをコンテナの外で行う、などの運用は、ユーザーが決める。
+- 未解決: GitHub App の鍵を「コンテナのユーザーのログインでだけ読む」（方針 6、作成の手順 3）は、上の推定と両立しない恐れがある。この環境は、ユーザーのログインを再ビルド後も残す設計（`persist-infisical-login.sh`。利用者が決定。使い終わったら `infisical logout` で消せる）なので、「ログインが残る限り」の前提は、この環境で成り立ちうる。読んだらすぐ `infisical logout` する、ログインをコンテナの外で行う、などの運用は、ユーザーが決める。今は、開発コンテナの中ではログインしない（方針 8）。GitHub App の鍵の読み方は、作るときに決め直す（作成の手順 3）。
 
 ### MCP と Agent Vault
 
@@ -140,13 +141,13 @@ GCP の 2 つのプロジェクトは、組織 `Starlight-Tree`（975415902896�
 1. GitHub App `jobnavi-agent-actions` を作る。権限は `Actions: Read and write` と `Metadata: Read-only` だけ。`JobNavi` のリポジトリだけにインストールする。
 2. App の ID と秘密鍵（PEM を base64 にしたもの）を、Infisical の `jobnavi-github-app`（環境 `prod`）に、`GITHUB_APP_ID` と `GITHUB_APP_PRIVATE_KEY_B64` として保存する。
    値は CLI の `--file` で渡す（`secrets set KEY=@file` はファイルを読まない）。
-3. 鍵を読む `infisical login`（あなたのユーザー）。今の決まりでは、開発コンテナの中ではログインしない（方針 8）ので、`scripts/github-mcp-header.sh` の読み方は、GitHub App を作るときに決め直す（未決）。
+3. 鍵の読み方を決める（未決）。これまでの形は、コンテナのターミナルで `infisical login`（あなたのユーザー）をして読むものだったが、今の決まりでは、開発コンテナの中ではログインしない（方針 8）。`scripts/github-mcp-header.sh` の読み方は、GitHub App を作るときに決め直す。
 4. `GITHUB_MCP_PROJECT_ID=<プロジェクトの ID> bash scripts/github-mcp-header.sh --diagnose` で、前提を確かめる（標準出力は「OK」の 1 行だけ。トークンは作らない）。
 5. `GITHUB_MCP_PROJECT_ID=<プロジェクトの ID> bash .devcontainer/register-mcp.sh github` で登録する（プロジェクトの ID は秘密ではない）。
 
 ## 未確認
 
-- ビルドと再ビルド後の動作（Chromium の起動、各 MCP の接続）。
+- 再ビルド後の、Chromium の起動と各 MCP の接続。VS Code の「Reopen in Container」からの再ビルド（2027-01-01 に通ったのは、CLI の `devcontainer up`。冒頭の「状態」）。
 - Cloudflare の OAuth の認可の範囲。
 - 無料プランの Infisical で、プロジェクトとマシン ID を追加で作れる数。
 - 作るマシン ID の、アクセストークンの TTL の実際の値（文書は 30 日と 7200 秒の両方を書いている）。

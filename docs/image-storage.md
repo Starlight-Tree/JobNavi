@@ -47,7 +47,7 @@ s3 で必要な設定が 1 つでも欠けると、API は起動に失敗する�
 
 ## 使い方
 
-**園（画面）**: <http://localhost:3200/garden> にログイン →「求人の画像」から求人を選び、画像をドロップ（または「ファイルを選ぶ」）→ プレビューを確認 →「公開する」。
+**園（画面）**: <http://localhost:3200/garden>（ルートの Compose では <http://localhost:3210/garden>）にログイン →「求人の画像」から求人を選び、画像をドロップ（または「ファイルを選ぶ」）→ プレビューを確認 →「公開する」。
 並べ替え・ヒーローにする・削除もここでできる。削除は、その場で消え、元に戻せない。
 
 **運営（CLI。DB と保存先の認証情報を持つ人だけ）**: 開発コンテナの中では `cd backend && go run -tags nodynamic . images list`、ルートの Compose では `docker compose run --rm api images list`。画像の保存先は別々（[development.md](development.md) の「起動」）なので、画像を足した方で流す。
