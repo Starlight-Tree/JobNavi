@@ -35,28 +35,6 @@ func openPool(ctx context.Context, databaseURL string, maxConns int) (*pgxpool.P
 	return pool, nil
 }
 
-// runCLI は道具（マイグレーション・ダミーデータ・運営用の画像の操作・索引づくり）。引数が無い・serve のときは API を起動する。
-func runCLI(args []string) int {
-	switch args[0] {
-	case "migrate":
-		return migrateMain(args[1:], os.LookupEnv)
-	case "seed":
-		return seedMain(args[1:], os.LookupEnv)
-	case "seed-images":
-		return seedImagesMain(args[1:], os.LookupEnv)
-	case "images":
-		return imagesMain(args[1:], os.LookupEnv)
-	case "search-index":
-		return searchIndexMain(args[1:], os.LookupEnv)
-	case "embed-recruits":
-		return embedRecruitsMain(args[1:], os.LookupEnv)
-	case "healthcheck":
-		return healthcheckMain(os.LookupEnv)
-	}
-	fmt.Println("usage: api [serve | migrate | seed | seed-images | images | search-index | embed-recruits | healthcheck] …")
-	return 2
-}
-
 func main() {
 	if len(os.Args) > 1 && os.Args[1] != "serve" {
 		os.Exit(runCLI(os.Args[1:]))

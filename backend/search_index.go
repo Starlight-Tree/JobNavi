@@ -239,9 +239,8 @@ func searchIndexMain(args []string, e env) int {
 		fmt.Println("失敗しました。DATABASE_URL が未設定です")
 		return 1
 	}
-	pool, err := openPool(ctx, url, 2)
-	if err != nil {
-		fmt.Println("失敗しました。DB への接続か SQL の実行でエラーです")
+	pool, ok := openToolPool(ctx, url)
+	if !ok {
 		return 1
 	}
 	defer pool.Close()
@@ -250,8 +249,7 @@ func searchIndexMain(args []string, e env) int {
 		if errors.As(err, &ee) {
 			fmt.Printf("失敗しました。%s\n", ee.msg)
 		} else {
-			// 接続情報を含みうる例外の本文は出さず、種類だけ出す
-			fmt.Printf("失敗しました（%T）。DB への接続か SQL の実行でエラーです\n", err)
+			printDBFailure(err)
 		}
 		return 1
 	}

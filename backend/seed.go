@@ -233,7 +233,7 @@ func seedMain(args []string, e env) int {
 		return fmt.Sprintf("求人 %d 件、利用者 1 人、園アカウント %d 件を入れました。", len(seedRecruits)+added, len(seedGardens)), nil
 	}()
 	if err != nil {
-		fmt.Printf("失敗しました（%T）。DB への接続か SQL の実行でエラーです\n", err)
+		printDBFailure(err)
 		return 1
 	}
 	fmt.Println(msg)
@@ -417,7 +417,7 @@ func seedImagesMain(args []string, e env) int {
 		if errors.As(err, &source) || errors.As(err, &rejected) || errors.As(err, &conflict) || errors.As(err, &store) {
 			fmt.Println(err) // 固定の文だけのエラー
 		} else {
-			fmt.Printf("失敗しました（%T）。DB への接続か SQL の実行でエラーです\n", err)
+			printDBFailure(err)
 		}
 		return 1
 	}

@@ -15,7 +15,8 @@ JobNavi の API（FastAPI + psycopg3）を Go に置き換えた記録。Go は 
 
 | ファイル | 役割（元の Python） |
 |---|---|
-| `main.go` | 起動・サブコマンドの振り分け・`healthcheck`（`main.py`） |
+| `main.go` | 起動・`healthcheck`（`main.py`） |
+| `cli.go` | サブコマンドの振り分けと、道具（CLI）が共通で使う部品（引数・DB と保存先の用意・失敗の文） |
 | `config.go` | 環境変数。設定ミスは別の値に切り替えず起動で止める（`settings.py`） |
 | `server.go` | 経路・404/405/500・422（pydantic 互換）・CORS（Starlette 互換） |
 | `recruits.go` `images_read.go` `search_engine.go` | 求人・件数・マスタ・公開の画像（`/media` の配信を含む）・Meilisearch の候補（`recruits.py` `image_queries.py` `search_engine.py`） |

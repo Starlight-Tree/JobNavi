@@ -1,6 +1,6 @@
 package main
 
-// 運営用の画像の操作（登録・取り下げ・点検）と、道具（CLI）の共通の部品。backend/app/images_cli.py と image_service.py（complete_upload・reject_image・reconcile）の移植。
+// 運営用の画像の操作（登録・取り下げ・点検）。backend/app/images_cli.py と image_service.py（complete_upload・reject_image・reconcile）の移植。
 // DB と保存先の認証情報（環境変数）を持つ運営だけが実行できる。園の API からは呼べない。
 //
 //	api images list [--status rejected]
@@ -19,25 +19,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 )
-
-// newToolServer は、道具（CLI）が使う、HTTP を持たない server（DB・保存先・ログだけ）。
-func newToolServer(e env) (*server, func(), error) {
-	cfg, err := loadConfig(e)
-	if err != nil {
-		return nil, nil, fmt.Errorf("設定エラー: %w", err)
-	}
-	ctx := context.Background()
-	pool, err := openPool(ctx, cfg.DatabaseURL, 2)
-	if err != nil {
-		return nil, nil, errors.New("DB に接続できません")
-	}
-	st, err := newStorage(cfg)
-	if err != nil {
-		pool.Close()
-		return nil, nil, fmt.Errorf("設定エラー: %w", err)
-	}
-	return &server{cfg: cfg, db: pool, store: st, logf: func(string, ...any) {}}, pool.Close, nil
-}
 
 // completeUpload は、登録の途中で止まった画像（uploading）を片付ける。実体があり sha256 が一致すれば公開中にし、無ければ（または違えば）deleted にして実体を消す。
 // 戻り値は新しい状態（approved / deleted）。uploading でなければ何もせず、今の状態を返す。
@@ -163,24 +144,6 @@ func (s *server) reconcile(ctx context.Context, stuckHours int, out func(string)
 		out(fmt.Sprintf("検出: どこからも使われていない公開中の画像 %s", id))
 	}
 	return counts, nil
-}
-
-func flagValue(args []string, name string) (string, bool) {
-	for i, a := range args {
-		if a == name && i+1 < len(args) {
-			return args[i+1], true
-		}
-	}
-	return "", false
-}
-
-func hasFlag(args []string, name string) bool {
-	for _, a := range args {
-		if a == name {
-			return true
-		}
-	}
-	return false
 }
 
 func imagesMain(args []string, e env) int {

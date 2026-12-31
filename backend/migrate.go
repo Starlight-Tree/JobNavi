@@ -387,8 +387,7 @@ func migrateMain(args []string, e env) int {
 		if errors.As(err, &me) {
 			fmt.Printf("失敗しました（MigrationError）。%s\n", me.msg)
 		} else {
-			// 接続情報を含みうる例外の本文は出さず、種類だけ出す
-			fmt.Printf("失敗しました（%T）。DB への接続か SQL の実行でエラーです\n", err)
+			printDBFailure(err)
 		}
 		return 1
 	}

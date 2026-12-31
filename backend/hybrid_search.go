@@ -323,15 +323,14 @@ func embedRecruitsMain(args []string, e env) int {
 		return 1
 	}
 	ctx := context.Background()
-	pool, err := openPool(ctx, url, 2)
-	if err != nil {
-		fmt.Println("失敗しました。DB への接続か SQL の実行でエラーです")
+	pool, ok := openToolPool(ctx, url)
+	if !ok {
 		return 1
 	}
 	defer pool.Close()
 	targets, err := embedTargets(ctx, pool, hasFlag(args, "--all"))
 	if err != nil {
-		fmt.Printf("失敗しました（%T）。DB への接続か SQL の実行でエラーです\n", err)
+		printDBFailure(err)
 		return 1
 	}
 	if dryRun {
@@ -345,7 +344,7 @@ func embedRecruitsMain(args []string, e env) int {
 		fmt.Printf("失敗しました。%s\n", err)
 		return 1
 	case err != nil:
-		fmt.Printf("失敗しました（%T）。DB への接続か SQL の実行でエラーです\n", err)
+		printDBFailure(err)
 		return 1
 	}
 	return 0
