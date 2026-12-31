@@ -8,8 +8,8 @@ export type FieldErrors = Partial<Record<Field, string>>;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// API は文字数を「文字」で数える。String.length は UTF-16 の単位なので、コードポイントで数える
-const count = (s: string) => [...s].length;
+/** 文字数。API は「文字」で数える。String.length は UTF-16 の単位なので、コードポイントで数える */
+export const count = (s: string) => [...s].length;
 
 function email(value: string): string | undefined {
   if (value === '') return 'メールアドレスを入力してください';

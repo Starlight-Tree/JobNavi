@@ -67,6 +67,13 @@ describe('uploadImageAction', () => {
     expect((init?.body as ArrayBuffer).byteLength).toBe(32);
   });
 
+  it('代替テキストの長さは、API と同じく文字の数で数える（絵文字も 1 文字）', async () => {
+    const fetchMock = reply(201, {});
+    expect(await uploadImageAction({}, form({ recruit_id: '7', alt: '🌿'.repeat(301), file: jpeg() }))).toEqual({ error: '代替テキストは 1〜300 文字で入れてください' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect((await uploadImageAction({}, form({ recruit_id: '7', alt: '🌿'.repeat(300), file: jpeg() }))).ok).toBe('画像を公開しました。');
+  });
+
   it('API の拒否理由（固定の説明）は出し、想定外の失敗は固定の文にする。404 は見つからない旨', async () => {
     reply(422, { detail: '画像として読み込めません（形式が違うか、壊れています）' });
     expect((await uploadImageAction({}, form({ recruit_id: '1', alt: 'x', file: jpeg() }))).error).toContain('画像として読み込めません');

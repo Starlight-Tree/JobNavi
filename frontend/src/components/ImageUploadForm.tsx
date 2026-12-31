@@ -96,7 +96,8 @@ export function ImageUploadForm({ recruitId, action: upload = uploadImageAction 
             </p>
             <label className="field">
               <span>代替テキスト（画像が見えない人に読み上げる説明。必須・300 文字まで）</span>
-              <input type="text" name="alt" value={alt} onChange={(e) => setAlt(e.target.value)} maxLength={300} required />
+              {/* maxLength は UTF-16 の単位で数え、絵文字 1 つを 2 と数える。300 文字の検査は送ったあとにするので、ここは倍まで通す */}
+              <input type="text" name="alt" value={alt} onChange={(e) => setAlt(e.target.value)} maxLength={600} required />
             </label>
             {state.error ? (
               <p className="notice" role="alert">

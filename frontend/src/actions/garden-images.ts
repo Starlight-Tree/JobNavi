@@ -7,7 +7,7 @@ import { UNAVAILABLE } from '../lib/error-message';
 import { text } from '../lib/form-state';
 import { checkImageFile } from '../lib/image-file';
 import { gardenToken } from '../lib/session';
-import { isPositiveInt } from '../lib/validation';
+import { count, isPositiveInt } from '../lib/validation';
 
 export type ImageFormState = { error?: string; ok?: string };
 
@@ -43,7 +43,7 @@ export async function uploadImageAction(_prev: ImageFormState, data: FormData): 
   const alt = text(data, 'alt').trim();
   const file = data.get('file');
   if (!(file instanceof File) || file.size === 0) return { error: '画像のファイルを選んでください' };
-  if (alt.length < 1 || alt.length > 300) return { error: '代替テキストは 1〜300 文字で入れてください' };
+  if (alt === '' || count(alt) > 300) return { error: '代替テキストは 1〜300 文字で入れてください' };
   const problem = checkImageFile(file);
   if (problem) return { error: problem };
   try {
