@@ -200,35 +200,6 @@ func (s *server) candidateIDs(ctx context.Context, q string) ([]int64, bool, err
 	return s.engineIDs(ctx, q)
 }
 
-// engineIDs は、キーワードの候補の id を、検索エンジン（Meilisearch）から引く。使わない設定・語が無い・エンジンを使えないときは (nil, false)。
-// 語は、求人の側と同じ DB の関数 search_fold を通してから渡す。リクエストごとに 1 回だけ呼ぶ。エンジンの返事を待つ間は、DB の接続を持たない。
-func (s *server) engineIDs(ctx context.Context, q string) ([]int64, bool, error) {
-	terms := keywordTerms(q)
-	if len(terms) == 0 || s.engine == nil {
-		return nil, false, nil
-	}
-	rows, err := s.db.Query(ctx, "SELECT search_fold(t) FROM unnest($1::text[]) WITH ORDINALITY AS u(t, n) ORDER BY n", terms)
-	if err != nil {
-		return nil, false, err
-	}
-	folded, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, false, err
-	}
-	if !usableTerms(folded) {
-		return nil, false, nil
-	}
-	ids, err := s.engine.searchIDs(ctx, strings.Join(folded, " "))
-	if err != nil {
-		s.logf("検索エンジンを使えないので、Postgres の検索に切り替えました: %v", err) // 本文は固定の文（URL・鍵を含まない）
-		return nil, false, nil
-	}
-	if ids == nil {
-		ids = []int64{}
-	}
-	return ids, true, nil
-}
-
 type whereClause struct {
 	sql    string
 	args   []any
