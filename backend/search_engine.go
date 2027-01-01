@@ -2,7 +2,7 @@ package main
 
 // 検索エンジン（Meilisearch）。Postgres が正で、ここは写し（索引）。backend/app/search_engine.py の移植（検索の部分。索引づくりは search_index.go）。
 // 使うのは、キーワード（q）の「候補の id（関連度の順）」を引くことだけ。表示中か・条件に合うか・権限は、いつも SQL が判定する。
-// 届かない・期待した応答でないときは errEngineUnavailable。呼び出し側は Postgres の LIKE に戻る。エラーの文は固定（URL・鍵を含めない）。
+// 届かない・期待した応答でないときは engineError。呼び出し側は Postgres の LIKE に戻る。エラーの文は固定（URL・鍵を含めない）。
 
 import (
 	"bytes"
@@ -76,7 +76,7 @@ func (e *searchEngine) resetCooldown() {
 	e.mu.Unlock()
 }
 
-// call は 1 回の呼び出し。2xx 以外・届かない・読めないは errEngineUnavailable（statusOut は HTTP の状態。届かなければ 0）。
+// call は 1 回の呼び出し。2xx 以外・届かない・読めないは engineError（2 つ目の戻り値は HTTP の状態。届かなければ 0）。
 func (e *searchEngine) call(ctx context.Context, method, path string, body any) (any, int, error) {
 	var reader io.Reader
 	if body != nil {
@@ -142,7 +142,7 @@ func usableTerms(folded []string) bool {
 }
 
 // searchIDs は、畳んだ検索語（空白で区切る。すべての語を含む求人だけ）に合う求人の id を、関連度の順で返す。
-// 届かない・エラー・応答が不正なときは、engineCooldown の間、聞かずに errEngineUnavailable にする（呼び出し側が切断しただけのときは除く）。
+// 届かない・エラー・応答が不正なときは、engineCooldown の間、聞かずに engineError にする（呼び出し側が切断しただけのときは除く）。
 func (e *searchEngine) searchIDs(ctx context.Context, query string) ([]int64, error) {
 	e.mu.Lock()
 	down := time.Now().Before(e.downUntil)

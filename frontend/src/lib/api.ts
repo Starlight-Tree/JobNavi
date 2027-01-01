@@ -14,7 +14,7 @@ import type {
 import { conditionParams, type Selection } from './search';
 
 // 画面のサーバー側（Next.js）から API を呼ぶ。ブラウザーは API を直接呼ばないので、CORS は要らない。
-// Docker の Compose では http://api:8000、開発コンテナや素の起動では http://localhost:8000。
+// Docker の Compose では http://api:8000、開発コンテナでは http://localhost:8200、素の起動では http://localhost:8000。
 const BASE = (process.env.API_BASE_URL ?? 'http://localhost:8000').replace(/\/+$/, '');
 
 export class ApiError extends Error {

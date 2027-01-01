@@ -1,7 +1,7 @@
 package main
 
 // 画像の読み取り（公開 API 用）と、ローカル保存のときの公開画像の配信（/media）。backend/app/image_queries.py と images_api.py（/media）の移植。DB の行から、公開 URL などを組み立てる。
-// 公開 URL は、保存キーから組み立てる（署名付きではない）。保存キーの形は storage.go の checkKey。
+// 公開 URL は、保存キーから組み立てる（署名付きではない）。保存キーの形は checkKey（storage.go も使う）。
 
 import (
 	"bytes"

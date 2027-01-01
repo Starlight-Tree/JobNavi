@@ -181,7 +181,6 @@ func TestS3Storage(t *testing.T) {
 	if got, err := st.Get(ctx, key); err != nil || !bytes.Equal(got, data) {
 		t.Errorf("get: %q %v", got, err)
 	}
-	// 同じ内容は何度でも（再送しない）。別の内容は上書きしない
 	callsBefore := len(f.calls)
 	if err := st.Put(ctx, key, data, "image/jpeg"); err != nil {
 		t.Errorf("同じ内容の put: %v", err)

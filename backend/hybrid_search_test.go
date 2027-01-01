@@ -147,7 +147,6 @@ func TestHybridSearchFindsByMeaning(t *testing.T) {
 	if f.Total != 2 || fake.calls() != 1 {
 		t.Errorf("facets: total=%d API %d 回", f.Total, fake.calls())
 	}
-	// 条件との AND
 	area := app.queryInt("SELECT area_codes[1] FROM recruit_search WHERE id = 3")
 	want := app.queryInt("SELECT count(*) FROM recruit_search WHERE id IN (3, 5) AND $1::int = ANY(area_codes)", area)
 	if p := app.search(fmt.Sprintf("q=%s&area=%d", urlEscape(q), area)); p.Total != want || idsOf(p)[0] != 3 {

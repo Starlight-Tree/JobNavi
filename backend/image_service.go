@@ -25,7 +25,7 @@ import (
 
 const maxImagesPerRecruit = 10
 
-// errImageConflict は、状態が合わず、操作できない（取り下げられた画像をヒーローにする、など）。メッセージは固定の説明。
+// imageConflict は、状態が合わず、操作できない（取り下げられた画像をヒーローにする、など）。メッセージは固定の説明。
 type imageConflict struct{ msg string }
 
 func (e *imageConflict) Error() string { return e.msg }

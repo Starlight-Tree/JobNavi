@@ -175,7 +175,6 @@ func TestKeywordSearchUsesEngineCandidates(t *testing.T) {
 	if page.Total != 0 || len(page.Items) != 0 {
 		t.Errorf("候補が空: %d", page.Total)
 	}
-	// 検索語が無い・使えない語のときは、エンジンに聞かない
 	before := fake.searchCount()
 	for _, q := range []string{"", "%20", "-x", urlEscape(`"x"`), urlEscape("！"), urlEscape("・")} {
 		if got := app.get("/api/recruits?q="+q, nil).Status; got != 200 {
@@ -233,14 +232,12 @@ func TestKeywordSearchFallsBackToPostgres(t *testing.T) {
 			t.Errorf("%s: 落ちたあとは、聞かずに Postgres で探すはず（呼び出し %d 回）", name, fake.searchCount()-n)
 		}
 	}
-	// 届かない
 	srv.Close()
 	app.srv.engine.resetCooldown()
 	app.get("/api/recruits?q="+urlEscape("温室"), nil).JSON(t, &got)
 	if got.Total != want.Total {
 		t.Errorf("届かない: %d", got.Total)
 	}
-	// クールダウンが明ければ、また聞く
 	app.srv.engine.mu.Lock()
 	app.srv.engine.downUntil = time.Now().Add(-time.Second)
 	app.srv.engine.mu.Unlock()

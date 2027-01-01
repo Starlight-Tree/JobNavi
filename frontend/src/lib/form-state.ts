@@ -1,6 +1,6 @@
 import type { Field, FieldErrors } from './validation';
 
-// フォームの状態。パスワードは、エラーのあとも返さない（入力し直してもらう）
+// パスワードは、エラーのあとも返さない（入力し直してもらう）
 export type FormState = {
   error?: string;
   /** 保存できた（ダイアログを閉じてよい）。 */

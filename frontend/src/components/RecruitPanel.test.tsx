@@ -126,7 +126,6 @@ describe('RecruitPanel（広い画面）', () => {
     fireEvent.click(screen.getByRole('button', { name: '閉じる' }));
     expect(nav.push).toHaveBeenCalledTimes(1);
     expect(nav.push).toHaveBeenCalledWith('/', { scroll: false });
-    // 応答を待たず、すぐ隠す
     expect(document.querySelector('aside.recruit-panel')).toHaveAttribute('hidden');
   });
 

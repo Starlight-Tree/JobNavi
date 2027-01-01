@@ -120,7 +120,6 @@ func TestGardenLoginValidationAndLockout(t *testing.T) {
 	if n := app.queryInt("SELECT count(*) FROM garden_login_attempts WHERE email_hash = $1", loginKey(gardenEmail)); n != 0 {
 		t.Errorf("成功したら数えを消すはず: %d", n)
 	}
-	// 窓が過ぎたら数え直す
 	app.exec(`UPDATE garden_login_attempts SET window_start = now() - interval '16 minutes' WHERE email_hash = $1`, loginKey("locked@example.com"))
 	if _, r := gardenLogin(t, app, "locked@example.com", "bad"); r.Status != 401 {
 		t.Errorf("窓が過ぎたあと: %d", r.Status)
@@ -404,7 +403,6 @@ func TestGardenImageLimitsAndFailures(t *testing.T) {
 		t.Error("上限を超えた画像が残りました")
 	}
 
-	// 保存先が失敗したら 503。作りかけの行も残さない
 	rid2 := app.queryInt("SELECT r.id FROM recruits r JOIN garden_accounts g ON g.id = r.garden_account_id WHERE g.email = $1 AND r.id <> $2 ORDER BY r.id LIMIT 1", gardenEmail, rid)
 	app.srv.store = failingStorage{app.srv.store}
 	before := app.queryInt("SELECT count(*) FROM images")

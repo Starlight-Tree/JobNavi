@@ -74,7 +74,7 @@ export function FilterForm({ master, facets, selection }: Props) {
   const composing = useRef(false);
   // 最後に URL へ送った（または、外からの移動で URL から受けた）キーワード。同じ検索を二重に送らない（確定のイベントが重なっても 1 回）
   const lastSent = useRef(selection.q);
-  // URL へ送ったキーワードを記録する。戻ってこなかった送信（通信の失敗など）が溜まらないよう、10 件まで
+  // 戻ってこなかった送信（通信の失敗など）が溜まらないよう、10 件まで
   function record(q: string) {
     lastSent.current = q;
     sent.current = [...sent.current, q].slice(-10);
@@ -233,7 +233,7 @@ export function FilterForm({ master, facets, selection }: Props) {
         }}
       />
 
-      {/* チップは DISPLAY_ORDER の順。職種は、区分の見出しの下に、全部のチェックボックスを並べる（折りたたまない。一覧の高さを超えたら、中でスクロール）。幅は、いちばん長い職種名に合う */}
+      {/* 職種は、区分の見出しの下に、全部のチェックボックスを並べる（折りたたまない。一覧の高さを超えたら、中でスクロール）。幅は、いちばん長い職種名に合う */}
       {DISPLAY_ORDER.map((kind) => {
         if (kind === 'occupation') {
           return (

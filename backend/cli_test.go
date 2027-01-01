@@ -50,7 +50,6 @@ func TestMigrateFreshDatabase(t *testing.T) {
 	url := newEmptyDB(t)
 	ctx := context.Background()
 	var out strings.Builder
-	// 事前の検査だけ（DB を変えない）
 	if code, err := applyMigrations(ctx, url, true, &out); err != nil || code != 0 {
 		t.Fatalf("dry-run: %d %v\n%s", code, err, out.String())
 	}
@@ -76,7 +75,6 @@ func TestMigrateFreshDatabase(t *testing.T) {
 			t.Errorf("%s のチェックサム", f.name)
 		}
 	}
-	// 2 回目は何もしない
 	out.Reset()
 	if code, err := applyMigrations(ctx, url, false, &out); err != nil || code != 0 || !strings.Contains(out.String(), "未適用: なし") || !strings.Contains(out.String(), "初期スキーマ: 記録済み") {
 		t.Errorf("2 回目: %d %v\n%s", code, err, out.String())
@@ -229,7 +227,6 @@ func TestSeedImagesIsIdempotent(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "registered=0、linked=0、kept=30、no_recruit=0") || app.queryInt("SELECT count(*) FROM images") != before {
 		t.Errorf("2 回目は何も増えないはず: %d %s", code, out)
 	}
-	// すでに登録済みの画像は、元のファイルを読まない
 	if code := seedImagesMain([]string{"--source-dir", "/nonexistent"}, e); code != 0 {
 		t.Errorf("登録済みなら、元のファイルが無くても成功するはず: %d", code)
 	}

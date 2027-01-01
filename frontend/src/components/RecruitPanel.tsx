@@ -90,7 +90,7 @@ export function RecruitPanel({ children, loading = false }: Props) {
     document.querySelector<HTMLElement>(`[data-recruit-id="${id}"] h2 a`)?.focus();
   }, [closing, id]);
 
-  // Esc で閉じる。一覧のしぼり込みの一覧・アカウントのメニュー・ダイアログが先に受けるべき Esc（その中にフォーカスがあるとき）は、何もしない
+  // 一覧のしぼり込みの一覧・アカウントのメニュー・ダイアログが先に受けるべき Esc（その中にフォーカスがあるとき）は、何もしない
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;

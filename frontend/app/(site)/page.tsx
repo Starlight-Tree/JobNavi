@@ -46,7 +46,6 @@ export default async function Home({ searchParams }: Props) {
   }
 
   const { master, facets, result, recommended } = data;
-  // 最後のページより先を開いたら、最後のページへ移す
   if (result.total > 0 && result.page > result.last_page) {
     redirect(hrefFor({ ...selection, page: result.last_page }));
   }

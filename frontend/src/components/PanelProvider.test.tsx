@@ -46,7 +46,6 @@ describe('PanelProvider', () => {
     nav.pathname = '/recruits/5';
     const { result, rerender } = renderHook(() => usePanel(), { wrapper });
     expect(result.current.listUrl()).toBe('/');
-    // 拡大（state の更新は act の中で）
     act(() => result.current.setExpanded(true));
     expect(result.current.expanded).toBe(true);
     nav.pathname = '/';

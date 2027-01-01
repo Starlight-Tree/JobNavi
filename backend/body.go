@@ -155,7 +155,7 @@ func validateUpdateName(b jsonBody) (string, *httpError) {
 
 type pyJSONScanner struct {
 	s     []rune
-	depth int // 今いる配列・オブジェクトの入れ子の深さ
+	depth int
 }
 
 type pyJSONErr struct {

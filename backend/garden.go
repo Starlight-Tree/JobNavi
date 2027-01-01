@@ -236,7 +236,7 @@ func (s *server) gardenLogin(w http.ResponseWriter, r *http.Request) *httpError 
 	if !verifyPassword(stored, password) || !found {
 		return newHTTPError(http.StatusUnauthorized, detailBadLogin) // 数えた試行は、そのまま残る
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM garden_login_attempts WHERE email_hash = $1", loginKey(email)); err != nil { // 成功したら、そのメールの数えを消す
+	if _, err := tx.Exec(ctx, "DELETE FROM garden_login_attempts WHERE email_hash = $1", loginKey(email)); err != nil {
 		return s.dbFailure(err)
 	}
 	if needsRehash(stored) { // 設定を強めたとき、次のログインで新しいハッシュに更新する

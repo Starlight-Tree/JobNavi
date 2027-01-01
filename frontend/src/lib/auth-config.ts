@@ -25,7 +25,7 @@ function isHttpUrl(value: string): boolean {
 export function authConfigProblem(env: AuthEnv): string | null {
   const missing = REQUIRED.filter((name) => (env[name] ?? '').trim() === '');
   if (missing.length > 0) return `missing: ${missing.join(', ')}`;
-  // 形が違うと、Better Auth は作れても、あとの呼び出しごとに失敗し、画面には「ログアウト」としか見えない。ここで先に止める（API の _http_url と同じ検査）
+  // 形が違うと、Better Auth は作れても、あとの呼び出しごとに失敗し、画面には「ログアウト」としか見えない。ここで先に止める（API の httpURL と同じ検査）
   if (!isHttpUrl((env.BETTER_AUTH_URL ?? '').trim())) return 'BETTER_AUTH_URL is not an http(s) URL';
   const secret = (env.BETTER_AUTH_SECRET ?? '').trim();
   if (secret.startsWith(DEFAULT_SECRET_PREFIX)) return 'BETTER_AUTH_SECRET is the public default value';

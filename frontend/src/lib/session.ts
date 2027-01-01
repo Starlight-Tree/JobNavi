@@ -10,7 +10,7 @@ import type { Garden, User } from './types';
 // 園のログインは別の仕組み（API のセッション）で、Cookie も別の名前なので、同じブラウザーで両方にログインしても混ざらない。
 export const GARDEN_SESSION_COOKIE = 'hj_garden_session';
 
-const SESSION_SECONDS = 60 * 60 * 24 * 14; // API の SESSION_DAYS と同じ
+const SESSION_SECONDS = 60 * 60 * 24 * 14; // API の sessionDays と同じ
 
 async function setToken(name: string, token: string): Promise<void> {
   (await cookies()).set(name, token, {
