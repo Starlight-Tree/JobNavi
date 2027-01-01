@@ -1,6 +1,6 @@
 package main
 
-// 園のログインの部品。backend/app/security.py の移植。園のトークンは推測できない乱数で、DB にはそのハッシュ（sha256）だけを置く。
+// 園のログインの部品。園のトークンは推測できない乱数で、DB にはそのハッシュ（sha256）だけを置く。
 // パスワードは argon2id（argon2-cffi の既定と同じ: t=3, m=64MiB, p=4, 出力 32 バイト, ソルト 16 バイト。形式は $argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>）。
 // 求職者のログインは Better Auth の JWT（jwt.go・auth.go）で、別の仕組み。
 

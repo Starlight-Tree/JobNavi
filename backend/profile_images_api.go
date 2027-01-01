@@ -1,6 +1,6 @@
 package main
 
-// 園が自分の法人の画像（ロゴ・バナー）を扱う API。backend/app/images_api.py の移植。
+// 園が自分の法人の画像（ロゴ・バナー）を扱う API。
 // 求人の画像（images_api.go）と同じ画像の基盤（本文の読み取り・登録・応答の形）を使う。権限の決まりも images_api.go の冒頭と同じ。
 
 import (

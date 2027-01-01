@@ -1,6 +1,6 @@
 package main
 
-// 画像の保存先。backend/app/storage.py の移植。
+// 画像の保存先。
 //   - local: フォルダー（root/public）。API の /media がそこを配る。テストとオフラインの開発用（本番では使わない）
 //   - s3: S3 互換（Cloudflare R2 など）。バケットは 1 つで、置いた画像は公開 URL（CDN や r2.dev）から読める。署名（SigV4）は自前（s3sign.go）
 // 署名付き URL は作らない。公開 URL は、保存キーから publicURL で組み立てる。エラーの文は固定（認証情報・キー・パスを含めない）。

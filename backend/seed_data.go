@@ -1,6 +1,6 @@
 package main
 
-// ダミーデータ（架空の宇宙の植物園・ガーデンの法人と利用者）。backend/app/seed_demo.py のデータから生成した（転記の誤りを避けるため）。実在の人・法人のデータは使わない。
+// ダミーデータ（架空の宇宙の植物園・ガーデンの法人と利用者）。実在の人・法人のデータは使わない。
 // ログイン確認用: 利用者 hoshiniwa-user@example.com / 園 hoshiniwa-garden@example.com と hoshiniwa-garden2@example.com。パスワードはどれも demoPassword（ローカル専用）。
 
 const demoPassword = "star-garden-demo"

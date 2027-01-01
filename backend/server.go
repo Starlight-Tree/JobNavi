@@ -1,6 +1,6 @@
 package main
 
-// HTTP の入口。経路・応答の形・エラーの文は、Python（FastAPI）の API と同じにする（backend/app/main.py の移植）。
+// HTTP の入口。経路・応答の形・エラーの文は、置き換え前の Python（FastAPI）の API と同じにする（docs/go-migration.md）。
 //   - 応答の JSON は compact（非 ASCII もそのまま）。項目の順は pydantic のモデルと同じ
 //   - 404 は {"detail":"Not Found"}、405 は {"detail":"Method Not Allowed"} + Allow、500 は本文 "Internal Server Error"（text/plain）
 //   - 422 は pydantic v2 の形（type / loc / msg / input / ctx）。複数の誤りは、宣言の順にまとめて返す
@@ -184,7 +184,7 @@ func requiredQuery(v *validation, r *http.Request, name string) (string, bool) {
 	return raw, true
 }
 
-// recruitIDParam は {id}（int4 に収まる整数）。範囲外は、どの求人でもない（ok=false → 404）。
+// recruitIDParam は {id}（int4 に収まる整数）。範囲外は、どの求人でもない（inRange=false → 404）。
 func recruitIDParam(v *validation, r *http.Request) (id int32, inRange bool) {
 	n := v.intParam([]any{"path", "recruit_id"}, r.PathValue("id"), nil, nil)
 	if n == nil {

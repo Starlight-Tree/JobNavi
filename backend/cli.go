@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// runCLI は道具（マイグレーション・ダミーデータ・運営用の画像の操作・索引づくり）。引数が無い・serve のときは API を起動する。
+// runCLI は道具（マイグレーション・ダミーデータ・運営用の画像の操作・索引づくり）。
 func runCLI(args []string) int {
 	switch args[0] {
 	case "migrate":

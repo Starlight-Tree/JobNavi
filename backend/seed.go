@@ -1,6 +1,6 @@
 package main
 
-// ローカル用のダミーデータを入れる。backend/app/seed_demo.py と seed_images.py の移植。データは seed_data.go（Python のデータから生成）。実在の人・法人のデータは使わない。
+// ローカル用のダミーデータを入れる。データは seed_data.go。実在の人・法人のデータは使わない。
 //
 //	api seed            求人・利用者・園アカウントが空のときだけ入れる
 //	api seed --reset    求人・応募・アカウントを消して入れ直す（マスタは触らない）

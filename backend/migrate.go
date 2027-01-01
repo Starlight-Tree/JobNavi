@@ -1,6 +1,6 @@
 package main
 
-// 番号付き SQL のマイグレーション実行器（必要な機能だけの小さなもの）。backend/app/migrate.py の移植。
+// 番号付き SQL のマイグレーション実行器（必要な機能だけの小さなもの）。
 //
 //	api migrate --status     適用状況の表示だけ（DB を変えない）
 //	api migrate --dry-run    適用するものの一覧と事前の検査だけ（DB を変えない）

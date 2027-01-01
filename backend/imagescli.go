@@ -1,6 +1,6 @@
 package main
 
-// 運営用の画像の操作（登録・取り下げ・点検）。backend/app/images_cli.py と image_service.py（complete_upload・reject_image・reconcile）の移植。
+// 運営用の画像の操作（登録・取り下げ・点検）。
 // DB と保存先の認証情報（環境変数）を持つ運営だけが実行できる。園の API からは呼べない。
 //
 //	api images list [--status rejected]

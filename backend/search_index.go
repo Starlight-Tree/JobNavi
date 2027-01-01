@@ -1,6 +1,6 @@
 package main
 
-// 検索エンジン（Meilisearch）の索引を、DB から作り直す。DB が正で、索引はその写し（search_engine.go）。backend/app/search_engine.py（reindex・status）と search_index.py の移植。
+// 検索エンジン（Meilisearch）の索引を、DB から作り直す。DB が正で、索引はその写し（search_engine.go）。
 //
 //	api search-index            表示中の求人を、索引に入れ直す（何度流しても同じ。入れ替えの間も検索できる）
 //	api search-index --status   届くか・索引があるか・文書の数

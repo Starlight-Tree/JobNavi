@@ -1,6 +1,6 @@
 package main
 
-// 園が自分の求人の画像を扱う API と、法人の画像の API（profile_images_api.go）も使う部品。backend/app/images_api.py の移植。
+// 園が自分の求人の画像を扱う API と、法人の画像の API（profile_images_api.go）も使う部品。
 //
 // 権限: 園は、自分に紐づく求人（recruits.garden_account_id）と、自分の画像だけを扱える。確認は、画面ではなくここ（API）で、毎回 SQL の条件で行う。
 // 他の園の求人・画像は、存在しないのと同じ 404 を返す。

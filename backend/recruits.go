@@ -1,6 +1,6 @@
 package main
 
-// 求人の検索・詳細・条件ごとの件数・マスタ。backend/app/recruits.py と schemas.py の移植。
+// 求人の検索・詳細・条件ごとの件数・マスタ。
 // 検索の規則: 同じ種類の条件の中は OR（配列が重なれば一致）、種類の間は AND。キーワード（q）も AND。表示中の求人だけ。
 // キーワードは、空白（全角も）で区切った語がすべて、検索用の文字列（recruit_search.search_text）に含まれる求人（語の間は AND）。
 // 正規化（search_fold）は DB の関数 1 か所（0009）。SEARCH_ENGINE=hybrid（hybrid_search.go）と

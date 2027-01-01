@@ -1,6 +1,6 @@
 package main
 
-// 求職者のログイン（画面のサーバーの中の Better Auth が発行した JWT の検証）。backend/app/jwt_auth.py の移植。
+// 求職者のログイン（画面のサーバーの中の Better Auth が発行した JWT の検証）。
 //
 // ログイン（Google との通信・セッション・JWT の発行）は Better Auth（Next.js の中）の仕事で、この API は扱わない。
 // 画面のサーバーが、ログイン中の人の JWT を Authorization: Bearer <JWT> で送ってくるので、ここで確かめる。

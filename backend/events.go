@@ -1,6 +1,6 @@
 package main
 
-// 閲覧の記録と、それを使った「関連する求人」「あなたへのおすすめ」。backend/app/recruit_events.py と recruit_embeddings.py の移植。
+// 閲覧の記録と、それを使った「関連する求人」「あなたへのおすすめ」。
 // 機械学習は使わない（ルールと統計だけ。理由を説明できる順位づけ）。順位づけは rankRelated・rankRecommendations に集めてあり、
 // 求人の ID を、並べた順に返すだけ（画面の形を作る部分とは分けてある）。説明は docs/recommendation.md。
 //   - POST /api/recruits/{id}/view: 求職者の閲覧を記録する（認証は /api/auth/me と同じ Bearer。利用者は JWT の sub から決まる）

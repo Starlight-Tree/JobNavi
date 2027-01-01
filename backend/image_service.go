@@ -1,6 +1,6 @@
 package main
 
-// 画像の登録・削除（API・CLI・seed が同じものを使う）。backend/app/image_service.py の移植。
+// 画像の登録・削除（API・CLI・seed が同じものを使う）。
 //
 // 登録（registerImage）: 検証（processImage）→ DB に uploading で記録 → 保存 → approved（公開中）。承認の段階は無く、登録が済んだ画像はそのまま公開される。
 // 削除（unlinkIfUnused）: 求人などから外れて、どこからも使われなくなった画像は、その場で deleted にして実体を消す（猶予は無い）。

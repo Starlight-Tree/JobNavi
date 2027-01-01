@@ -159,7 +159,7 @@ func TestKeywordSearchUsesEngineCandidates(t *testing.T) {
 	if fake.auth[0] != "Bearer test-key" {
 		t.Errorf("認証ヘッダー: %q", fake.auth[0])
 	}
-	// 条件との AND・ページ分け・件数
+	// ページ分け・件数
 	app.get("/api/recruits?per_page=2&page=2&q=x", nil).JSON(t, &page)
 	if fmt.Sprint(idsOf(page)) != "[9]" || page.Total != 3 {
 		t.Errorf("ページ 2: %v total=%d", idsOf(page), page.Total)

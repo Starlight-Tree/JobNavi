@@ -1,6 +1,6 @@
 package main
 
-// 画像の検証と、メタデータ（EXIF・ICC・テキスト）を除いた再エンコード。backend/app/image_service.py の process_image の移植（Pillow の代わり）。
+// 画像の検証と、メタデータ（EXIF・ICC・テキスト）を除いた再エンコード。旧実装の Pillow の代わり。
 //   - 受け付けるのは JPEG・PNG・WebP。アニメーションは不可。短辺 200px 以上・総画素 4,000 万以下。長辺は 2400px まで縮める
 //   - 向き（EXIF）は画素に反映してから、メタデータを捨てる。再エンコードなので、元のバイト列は残らない
 //   - 縮小は CatmullRom（Pillow は Lanczos）。JPEG は baseline（Pillow は progressive・optimize）。出力のバイト列は Pillow と同じにはならない

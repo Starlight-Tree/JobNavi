@@ -1,6 +1,6 @@
 package main
 
-// 検索エンジン（Meilisearch）。Postgres が正で、ここは写し（索引）。backend/app/search_engine.py の移植（検索の部分。索引づくりは search_index.go）。
+// 検索エンジン（Meilisearch）。Postgres が正で、ここは写し（索引）。索引づくりは search_index.go。
 // 使うのは、キーワード（q）の「候補の id（関連度の順）」を引くことだけ。表示中か・条件に合うか・権限は、いつも SQL が判定する。
 // 届かない・期待した応答でないときは engineError。呼び出し側は Postgres の LIKE に戻る。エラーの文は固定（URL・鍵を含めない）。
 
